@@ -178,8 +178,6 @@ class UploadQueueController extends Notifier<UploadQueueState> {
       if (token.isCancelled || !_isUploading(job)) {
         return false;
       }
-      // A fresh token per chunk: one shared across chunks keeps every sent chunk alive through Dio's whenCancel
-      // listeners. `token` is this run's latest token, so a pause during the read stops this run even after a resume.
       token = job.cancelToken = CancelToken();
       await _service.append(
         sessionId,
