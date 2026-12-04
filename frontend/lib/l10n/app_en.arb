@@ -90,6 +90,17 @@
       }
     }
   },
+  "storageUsageFree": "{used} used · {free} free",
+  "@storageUsageFree": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "free": {
+        "type": "String"
+      }
+    }
+  },
   "moreFolders": "More folders",
   "columnName": "Name",
   "columnModified": "Modified",

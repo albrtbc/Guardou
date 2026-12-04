@@ -115,7 +115,12 @@ MockPreferencesService stubPreferences({UserPreferences preferences = testPrefer
   return service;
 }
 
-const testUsage = StorageUsage(usedBytes: 1024 * 1024, totalBytes: 4 * 1024 * 1024, quotaBytes: null);
+const testUsage = StorageUsage(
+  usedBytes: 1024 * 1024,
+  totalBytes: 4 * 1024 * 1024,
+  quotaBytes: null,
+  availableBytes: 3 * 1024 * 1024,
+);
 
 const testRootId = 'root-id';
 

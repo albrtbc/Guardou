@@ -92,7 +92,7 @@ void main() {
     expect(find.text('My files'), findsOneWidget);
     expect(find.widgetWithText(NavigationDrawer, 'docs'), findsNothing);
     expect(find.text('readme.md'), findsOneWidget);
-    expect(find.text('1 MB of 4 MB used'), findsOneWidget);
+    expect(find.text('1 MB used · 3 MB free'), findsOneWidget);
   });
 
   testWidgets('shows the usage against the storage quota', (tester) async {
@@ -101,6 +101,17 @@ void main() {
     await pumpFolder(tester, '/files');
 
     expect(find.text('1 MB of 2 MB used'), findsOneWidget);
+  });
+
+  testWidgets('shows a full red bar when no free space is left', (tester) async {
+    when(files.usage).thenAnswer((_) async => testUsage.copyWith(availableBytes: 0));
+
+    await pumpFolder(tester, '/files');
+
+    expect(find.text('1 MB used · 0 B free'), findsOneWidget);
+    final bar = tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator));
+    expect(bar.value, 1);
+    expect(bar.color, Theme.of(tester.element(find.byType(LinearProgressIndicator))).colorScheme.error);
   });
 
   testWidgets('opens a deep link and lists folders first', (tester) async {

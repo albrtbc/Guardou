@@ -42,8 +42,12 @@ class _StorageUsageBar extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final spacing = AppTokens.of(context).spacing;
-    final limit = usage.quotaBytes ?? usage.totalBytes;
-    final ratio = limit <= 0 ? 1.0 : usage.usedBytes / limit;
+    final usedLabel = formatSize(usage.usedBytes, l10n.localeName);
+    final quota = usage.quotaBytes;
+    final free = usage.availableBytes;
+    final ratio = quota != null
+        ? (quota <= 0 ? 1.0 : usage.usedBytes / quota)
+        : (free <= 0 ? 1.0 : usage.usedBytes / (usage.usedBytes + free));
 
     return Padding(
       padding: EdgeInsets.fromLTRB(spacing, 0, spacing, spacing),
@@ -57,7 +61,9 @@ class _StorageUsageBar extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            l10n.storageUsage(formatSize(usage.usedBytes, l10n.localeName), formatSize(limit, l10n.localeName)),
+            quota != null
+                ? l10n.storageUsage(usedLabel, formatSize(quota, l10n.localeName))
+                : l10n.storageUsageFree(usedLabel, formatSize(free, l10n.localeName)),
             style: theme.textTheme.bodySmall,
           ),
         ],

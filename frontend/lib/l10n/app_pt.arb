@@ -52,6 +52,7 @@
   "settings": "Configurações",
   "myFiles": "Meus arquivos",
   "storageUsage": "{used} de {total} usados",
+  "storageUsageFree": "{used} usados · {free} livres",
   "moreFolders": "Mais pastas",
   "columnName": "Nome",
   "columnModified": "Modificado",
