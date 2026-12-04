@@ -46,6 +46,11 @@ internal sealed class StorageReservations(
         return capacity.AvailableBytes() - await ReserveBytesAsync(cancellationToken) >= bytes;
     }
 
+    public async Task<long> FreeBytesAsync(CancellationToken cancellationToken)
+    {
+        return Math.Max(0, capacity.AvailableBytes() - await ReserveBytesAsync(cancellationToken));
+    }
+
     private async Task TrackWriteAsync(long bytes, CancellationToken cancellationToken)
     {
         await writes.Gate.WaitAsync(cancellationToken);

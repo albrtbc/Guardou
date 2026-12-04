@@ -6343,7 +6343,8 @@
         "required": [
           "usedBytes",
           "totalBytes",
-          "quotaBytes"
+          "quotaBytes",
+          "availableBytes"
         ],
         "type": "object",
         "properties": {
@@ -6359,6 +6360,10 @@
             "type": "integer",
             "format": "int64",
             "nullable": true
+          },
+          "availableBytes": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

@@ -51,6 +51,18 @@ public sealed class StorageLimitsTests : SignedInTests
     }
 
     [Fact]
+    public async Task UsageReportsTheFreeSpaceBeyondTheReserve()
+    {
+        Factory.Capacity.LeaveRoomFor(4);
+        StorageUsage? roomy = await Client.GetFromJsonAsync<StorageUsage>("/api/items/usage", HttpClientExtensions.JsonOptions, CancellationToken);
+        Factory.Capacity.Available = FakeStorageCapacity.ReserveBytes - 1;
+        StorageUsage? full = await Client.GetFromJsonAsync<StorageUsage>("/api/items/usage", HttpClientExtensions.JsonOptions, CancellationToken);
+
+        Assert.Equal(4, roomy?.AvailableBytes);
+        Assert.Equal(0, full?.AvailableBytes);
+    }
+
+    [Fact]
     public async Task ExplainsAFullServer()
     {
         Factory.Capacity.LeaveRoomFor(0);

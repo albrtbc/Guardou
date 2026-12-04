@@ -11,14 +11,22 @@ public sealed class ItemBrowser
     private readonly AccessibleItems _items;
     private readonly ItemEntryFactory _entries;
     private readonly IStorageQuotaStore _quotas;
+    private readonly StorageReservations _reservations;
 
-    internal ItemBrowser(IItemStore store, IBlobStore blobs, AccessibleItems items, ItemEntryFactory entries, IStorageQuotaStore quotas)
+    internal ItemBrowser(
+        IItemStore store,
+        IBlobStore blobs,
+        AccessibleItems items,
+        ItemEntryFactory entries,
+        IStorageQuotaStore quotas,
+        StorageReservations reservations)
     {
         _store = store;
         _blobs = blobs;
         _items = items;
         _entries = entries;
         _quotas = quotas;
+        _reservations = reservations;
     }
 
     public async Task<ItemDetails> GetAsync(string userId, ItemDetailsRequest request, CancellationToken cancellationToken)
@@ -57,7 +65,11 @@ public sealed class ItemBrowser
     public async Task<StorageUsage> GetUsageAsync(string ownerId, CancellationToken cancellationToken)
     {
         StorageQuota quota = await _quotas.FindAsync(ownerId, cancellationToken);
-        return new StorageUsage(quota.UsedBytes, _blobs.TotalBytes(), quota.LimitBytes);
+        return new StorageUsage(
+            quota.UsedBytes,
+            _blobs.TotalBytes(),
+            quota.LimitBytes,
+            await _reservations.FreeBytesAsync(cancellationToken));
     }
 
     private static bool Matches(Item item, ItemFilter? only)
