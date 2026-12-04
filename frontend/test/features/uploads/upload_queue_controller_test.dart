@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -101,6 +102,67 @@ void main() {
     expect(offsets, [0, megabyte]);
     expect(item(container).status, UploadStatus.completed);
     expect(item(container).entry?.name, 'a.bin');
+  });
+
+  test('gives each chunk its own cancel token', () async {
+    stubAppend((_) async {});
+    final container = await queue();
+
+    container.read(uploadQueueProvider.notifier).enqueue('root', [file('a.bin', 2 * megabyte + 10)]);
+    await pumpEventQueue();
+
+    final tokens = verify(
+      () => service.append(
+        'session',
+        any(),
+        any(),
+        cancelToken: captureAny(named: 'cancelToken'),
+        onProgress: any(named: 'onProgress'),
+      ),
+    ).captured.cast<CancelToken>();
+    expect(tokens, hasLength(3));
+    expect({...tokens}, hasLength(3));
+  });
+
+  test('a paused run sends nothing more after a quick resume', () async {
+    stubAppend((_) async {});
+    final secondChunk = Completer<Uint8List>();
+    final slowFile = LocalFile(
+      name: 'a.bin',
+      size: 2 * megabyte,
+      readRange: (start, end) => start == 0 ? Future.value(Uint8List(end - start)) : secondChunk.future,
+    );
+    final container = await queue();
+    final notifier = container.read(uploadQueueProvider.notifier)..enqueue('root', [slowFile]);
+    await pumpEventQueue();
+
+    notifier.pause(item(container).id);
+    when(() => service.offset('session')).thenAnswer((_) async => megabyte);
+    notifier.resume(item(container).id);
+    secondChunk.complete(Uint8List(megabyte));
+    await pumpEventQueue();
+
+    verify(
+      () => service.append(
+        'session',
+        0,
+        any(),
+        cancelToken: any(named: 'cancelToken'),
+        onProgress: any(named: 'onProgress'),
+      ),
+    ).called(1);
+    verify(
+      () => service.append(
+        'session',
+        megabyte,
+        any(),
+        cancelToken: any(named: 'cancelToken'),
+        onProgress: any(named: 'onProgress'),
+      ),
+    ).called(1);
+    verify(() => service.complete(any(), any())).called(1);
+    verifyNever(() => service.cancel(any()));
+    expect(item(container).status, UploadStatus.completed);
   });
 
   test('resumes a paused upload from the server offset', () async {

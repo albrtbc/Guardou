@@ -142,7 +142,10 @@ class UploadQueueController extends Notifier<UploadQueueState> {
         _update(job.id, (item) => _unplaced(job, item));
         return;
       }
-      await _send(job, sessionId, resuming ? await _service.offset(sessionId) : 0, cancelToken);
+      if (!await _send(job, sessionId, resuming ? await _service.offset(sessionId) : 0, cancelToken)) {
+        _forgetSessionIfCancelled(job);
+        return;
+      }
       final entry = await _complete(job, sessionId);
       if (entry == null) {
         _forgetSession(job);
@@ -164,21 +167,29 @@ class UploadQueueController extends Notifier<UploadQueueState> {
     return id;
   });
 
-  Future<void> _send(_UploadJob job, String sessionId, int offset, CancelToken cancelToken) async {
+  Future<bool> _send(_UploadJob job, String sessionId, int offset, CancelToken runToken) async {
     final configuration = await ref.read(configurationControllerProvider.future);
     final chunkSize = configuration.uploadChunkSizeMb * _bytesPerMegabyte;
     final rate = TransferRate(offset);
+    var token = runToken;
     for (var start = offset; start < job.file.size; start += chunkSize) {
       final end = min(start + chunkSize, job.file.size);
       final chunk = await job.file.readRange(start, end);
+      if (token.isCancelled || !_isUploading(job)) {
+        return false;
+      }
+      // A fresh token per chunk: one shared across chunks keeps every sent chunk alive through Dio's whenCancel
+      // listeners. `token` is this run's latest token, so a pause during the read stops this run even after a resume.
+      token = job.cancelToken = CancelToken();
       await _service.append(
         sessionId,
         start,
         chunk,
-        cancelToken: cancelToken,
+        cancelToken: token,
         onProgress: (count, _) => _progress(job, start + count, rate),
       );
     }
+    return true;
   }
 
   Future<ItemEntry?> _complete(_UploadJob job, String sessionId) async {
