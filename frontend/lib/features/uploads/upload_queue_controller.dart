@@ -167,23 +167,22 @@ class UploadQueueController extends Notifier<UploadQueueState> {
     return id;
   });
 
-  Future<bool> _send(_UploadJob job, String sessionId, int offset, CancelToken runToken) async {
+  Future<bool> _send(_UploadJob job, String sessionId, int offset, CancelToken cancelToken) async {
     final configuration = await ref.read(configurationControllerProvider.future);
     final chunkSize = configuration.uploadChunkSizeMb * _bytesPerMegabyte;
     final rate = TransferRate(offset);
-    var token = runToken;
     for (var start = offset; start < job.file.size; start += chunkSize) {
       final end = min(start + chunkSize, job.file.size);
       final chunk = await job.file.readRange(start, end);
-      if (token.isCancelled || !_isUploading(job)) {
+      if (cancelToken.isCancelled || !_isUploading(job)) {
         return false;
       }
-      token = job.cancelToken = CancelToken();
+      cancelToken = job.cancelToken = CancelToken();
       await _service.append(
         sessionId,
         start,
         chunk,
-        cancelToken: token,
+        cancelToken: cancelToken,
         onProgress: (count, _) => _progress(job, start + count, rate),
       );
     }
