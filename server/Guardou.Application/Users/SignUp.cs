@@ -12,7 +12,7 @@ public sealed class SignUp(
     public async Task<bool> IsOpenAsync(CancellationToken cancellationToken)
     {
         return (await server.GetAsync(cancellationToken)).Signup
-            && (await oidc.GetAsync(cancellationToken)).AllowsPasswordLogin
+            && !(await oidc.GetAsync(cancellationToken)).IsConfigured
             && await store.AnyUserAsync();
     }
 
@@ -23,7 +23,7 @@ public sealed class SignUp(
             return RegistrationResult.Closed;
         }
 
-        UserAccountResult result = await store.CreateAsync(profile with { IsAdmin = false }, password);
+        UserAccountResult result = await store.CreateSignedUpAsync(profile with { IsAdmin = false }, password);
         return result.Succeeded
             ? RegistrationResult.Registered
             : RegistrationResult.Rejected(result.Errors.Select(error => error.Description).ToList());

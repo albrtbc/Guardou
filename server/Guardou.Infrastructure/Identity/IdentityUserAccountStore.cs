@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Guardou.Application.Users;
 using Guardou.Domain.Files;
 using Guardou.Domain.Users;
@@ -17,6 +18,8 @@ internal sealed class IdentityUserAccountStore(
     TimeProvider time)
     : IUserAccountStore
 {
+    private const string SignedUpClaimType = "guardou:signed_up";
+
     public Task<bool> AnyUserAsync()
     {
         return userManager.Users.AnyAsync();
@@ -66,6 +69,21 @@ internal sealed class IdentityUserAccountStore(
             IdentityResult created = await userManager.CreateAsync(user);
             return created.Succeeded ? await userManager.AddLoginAsync(user, LoginOf(provider, key)) : created;
         });
+    }
+
+    public Task<UserAccountResult> CreateSignedUpAsync(UserProfile profile, string password)
+    {
+        return CreateAsync(profile, async user =>
+        {
+            IdentityResult created = await userManager.CreateAsync(user, password);
+            return created.Succeeded ? await userManager.AddClaimAsync(user, new Claim(SignedUpClaimType, bool.TrueString)) : created;
+        });
+    }
+
+    public async Task<bool> IsSignedUpAsync(string id)
+    {
+        return await userManager.FindByIdAsync(id) is { } user
+            && (await userManager.GetClaimsAsync(user)).Any(claim => claim.Type == SignedUpClaimType);
     }
 
     public async Task<UserAccountResult> UpdateAsync(string id, UserProfile profile, string? password)

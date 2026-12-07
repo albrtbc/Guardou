@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using Guardou.Api.Models;
+using Guardou.Application.Authentication;
 using Guardou.Application.Configuration;
+using Guardou.Application.Users;
 using Guardou.Domain.Settings;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Guardou.IntegrationTests;
 
@@ -41,6 +44,46 @@ public sealed class SignUpTests : SignedInTests
         Assert.Equal("carol", me?.Username);
         Assert.False(me?.IsAdmin);
         Assert.Equal(HttpStatusCode.OK, root.StatusCode);
+    }
+
+    [Fact]
+    public async Task MarksOnlyTheAccountsCreatedThroughSignUp()
+    {
+        await Client.PutAsJsonAsync("/api/settings/server", new ServerSettings(null, Signup: true), HttpClientExtensions.JsonOptions, CancellationToken);
+        HttpClient client = Factory.CreateClient();
+        await client.RefreshAntiforgeryTokenAsync();
+        (await client.PostAsJsonAsync("/api/auth/signup", Carol, CancellationToken)).EnsureSuccessStatusCode();
+
+        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
+        IUserAccountStore store = scope.ServiceProvider.GetRequiredService<IUserAccountStore>();
+        UserAccount carol = await store.FindByUsernameAsync("carol") ?? throw new InvalidOperationException("Carol is missing.");
+        UserAccount bob = await store.FindByUsernameAsync(BobUsername) ?? throw new InvalidOperationException("Bob is missing.");
+
+        Assert.True(await store.IsSignedUpAsync(carol.Id));
+        Assert.False(await store.IsSignedUpAsync(bob.Id));
+    }
+
+    [Fact]
+    public async Task SignUpStaysClosedWhileOidcIsConfigured()
+    {
+        await Client.PutAsJsonAsync("/api/settings/server", new ServerSettings(null, Signup: true), HttpClientExtensions.JsonOptions, CancellationToken);
+        OidcSettingsChange oidc = new(
+            "https://id.example.com",
+            "guardou",
+            ClientSecret: "secret",
+            Scopes: ["openid", "profile", "email"],
+            UserClaim: "preferred_username",
+            AutoCreateUsers: true,
+            PasswordLogin: true);
+        (await Client.PutAsJsonAsync("/api/settings/oidc", oidc, HttpClientExtensions.JsonOptions, CancellationToken)).EnsureSuccessStatusCode();
+        HttpClient client = Factory.CreateClient();
+        await client.RefreshAntiforgeryTokenAsync();
+
+        RuntimeConfiguration configuration = await ConfigurationAsync(client);
+        HttpResponseMessage response = await client.PostAsJsonAsync("/api/auth/signup", Carol, CancellationToken);
+
+        Assert.False(configuration.SignupOpen);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]

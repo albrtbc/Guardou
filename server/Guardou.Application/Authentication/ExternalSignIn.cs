@@ -52,7 +52,8 @@ public sealed class ExternalSignIn(
         if (!identity.EmailVerified
             || identity.Email is null
             || await store.FindByEmailAsync(identity.Email) is not { } account
-            || account.ExternalLogins.Contains(OidcSettings.Provider))
+            || account.ExternalLogins.Contains(OidcSettings.Provider)
+            || await store.IsSignedUpAsync(account.Id))
         {
             return null;
         }

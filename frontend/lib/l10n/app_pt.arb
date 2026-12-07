@@ -391,7 +391,7 @@
   "signUpSignInInstead": "Entrar com uma conta existente",
   "signUpClosed": "O cadastro está fechado.",
   "signUpSetting": "Cadastro",
-  "signUpSettingDescription": "Permite que visitantes criem contas de usuário. Funciona apenas quando o login com senha está ativado.",
+  "signUpSettingDescription": "Permite que visitantes criem contas de usuário. Funciona apenas enquanto o OIDC não estiver configurado.",
   "passwordRuleMet": "Concluído",
   "passwordCurrent": "Senha atual",
   "passwordNew": "Nova senha",

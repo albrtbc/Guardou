@@ -81,6 +81,20 @@ public sealed class ExternalSignInTests
     }
 
     [Fact]
+    public async Task DoesNotLinkAnAccountCreatedThroughSignUp()
+    {
+        await ConfigureAsync(Configured with { AutoCreateUsers = false });
+        await _store.CreateSignedUpAsync(new UserProfile("alice", "Alice", "alice@example.com", IsAdmin: false), "password");
+        _sessions.ExternalLogin = LoginOf(("email", "alice@example.com"), ("email_verified", "true"));
+
+        ExternalSignInStatus status = await SignInAsync();
+
+        Assert.Equal(ExternalSignInStatus.NoAccount, status);
+        Assert.Empty(_store.ByUsername("alice").ExternalLogins);
+        Assert.Null(_sessions.SignedInUserId);
+    }
+
+    [Fact]
     public async Task DoesNotLinkAnUnverifiedEmail()
     {
         await ConfigureAsync(Configured);

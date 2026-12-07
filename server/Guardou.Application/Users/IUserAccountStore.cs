@@ -18,6 +18,10 @@ public interface IUserAccountStore
 
     Task<UserAccountResult> CreateExternalAsync(UserProfile profile, string provider, string key);
 
+    Task<UserAccountResult> CreateSignedUpAsync(UserProfile profile, string password);
+
+    Task<bool> IsSignedUpAsync(string id);
+
     Task<UserAccountResult> AddLoginAsync(string id, string provider, string key);
 
     Task<bool> RemoveLoginAsync(string id, string provider);

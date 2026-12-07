@@ -31,7 +31,7 @@ Delete user removes the user and all files of the user. You cannot undo this act
 
 ## Sign-up
 
-By default, only admins create users. To let visitors create `user` accounts, enable **Sign-up** under **Admin → Settings → Server**, or set `SIGNUP_ENABLED=true`. The login page then shows **Create an account**. Sign-up works only when the password login is enabled.
+By default, only admins create users. To let visitors create `user` accounts, enable **Sign-up** under **Admin → Settings → Server**, or set `SIGNUP_ENABLED=true`. The login page then shows **Create an account**. Sign-up stays closed while OIDC is configured. Guardou does not verify the email of a new account, so an account created through sign-up is never linked to an OIDC sign-in by its email, even if OIDC is configured later. Otherwise a visitor could create an account in someone else's name and keep access to it after that person signs in with OIDC. Sign-up tells a visitor when a username or an email is already taken.
 
 ## Passwords
 

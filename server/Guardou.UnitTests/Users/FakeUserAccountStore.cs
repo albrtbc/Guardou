@@ -12,6 +12,8 @@ internal sealed class FakeUserAccountStore : IUserAccountStore
 
     public int Updates { get; private set; }
 
+    public HashSet<string> SignedUp { get; } = [];
+
     public Task<bool> AnyUserAsync()
     {
         return Task.FromResult(Accounts.Count > 0);
@@ -40,6 +42,22 @@ internal sealed class FakeUserAccountStore : IUserAccountStore
     public Task<UserAccount?> FindByLoginAsync(string provider, string key)
     {
         return Logins.TryGetValue((provider, key), out string? id) ? FindAsync(id) : Task.FromResult<UserAccount?>(null);
+    }
+
+    public async Task<UserAccountResult> CreateSignedUpAsync(UserProfile profile, string password)
+    {
+        UserAccountResult result = await CreateAsync(profile, password);
+        if (result.Succeeded)
+        {
+            SignedUp.Add(IdOf(profile.Username));
+        }
+
+        return result;
+    }
+
+    public Task<bool> IsSignedUpAsync(string id)
+    {
+        return Task.FromResult(SignedUp.Contains(id));
     }
 
     public Task<UserAccountResult> CreateAsync(UserProfile profile, string password)

@@ -717,7 +717,7 @@
   "signUpSignInInstead": "Sign in instead",
   "signUpClosed": "The sign-up is closed.",
   "signUpSetting": "Sign-up",
-  "signUpSettingDescription": "Let visitors create user accounts. This works only when the password login is enabled.",
+  "signUpSettingDescription": "Let visitors create user accounts. This works only while OIDC is not configured.",
   "passwordRuleMet": "Done",
   "passwordCurrent": "Current password",
   "passwordNew": "New password",
