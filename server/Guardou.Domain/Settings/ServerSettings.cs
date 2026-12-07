@@ -10,7 +10,7 @@ public sealed record ServerSettings(
     int? MaxFileSizeMb = null,
     int MinFreeSpaceMb = StoragePolicy.DefaultMinFreeSpaceMb,
     bool Signup = false,
-    bool UpdateCheck = true) : ISettings<ServerSettings>
+    bool UpdateCheck = false) : ISettings<ServerSettings>
 {
     public static string Key => "server";
 

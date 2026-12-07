@@ -5,7 +5,7 @@ namespace Guardou.Domain;
 public static class Product
 {
     public const string Name = "Guardou";
-    public const string Repository = "guardouapp/guardou";
+    public const string Repository = "albrtbc/guardou";
 
     public static string Version { get; } =
         typeof(Product).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;

@@ -28,7 +28,7 @@ These variables override the settings under **Admin → Settings**. A field that
 | `MAX_FILE_SIZE_MB`     |         | The largest file a user can upload, in MB. Larger uploads are refused with `413`. Not set means no limit. 1 to 1,048,576. |
 | `MIN_FREE_SPACE_MB`    | `1024`  | The free space the server keeps, in MB. An upload or a copy that would leave less is refused with `507`. The bytes still pending in unfinished uploads and in copies that are not done yet, of all users, count as used. 0 to 1,048,576, where 0 keeps no reserve. |
 | `SIGNUP_ENABLED`       | `false` | `true` lets visitors create user accounts. See [Users](./users#sign-up). |
-| `UPDATE_CHECK_ENABLED` | `true`  | `false` stops the daily check for a new release on GitHub.               |
+| `UPDATE_CHECK_ENABLED` | `false` | `true` checks each day for a new release of this fork on GitHub and notifies the admins. Only a newer upstream version counts: a further `-fork.N` release of the running version is not reported. |
 
 ## Authentication
 

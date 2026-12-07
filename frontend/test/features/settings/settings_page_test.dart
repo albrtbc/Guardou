@@ -39,7 +39,7 @@ void main() {
     maxFileSizeMb: null,
     minFreeSpaceMb: 1024,
     signup: false,
-    updateCheck: true,
+    updateCheck: false,
     locked: [],
   );
   const concurrencyLabel = 'Generate previews: tasks at the same time';
@@ -228,7 +228,7 @@ void main() {
     ).called(1);
   });
 
-  testWidgets('turns off the update check', (tester) async {
+  testWidgets('turns on the update check', (tester) async {
     when(() => settings.changeServerSettings(any())).thenAnswer((_) async => server);
     await pumpSettings(tester);
     await expand(tester, 'Server');
@@ -243,7 +243,7 @@ void main() {
           trashRetentionDays: 30,
           uploadConcurrency: 3,
           uploadChunkSizeMb: 64,
-          updateCheck: false,
+          updateCheck: true,
         ),
       ),
     ).called(1);

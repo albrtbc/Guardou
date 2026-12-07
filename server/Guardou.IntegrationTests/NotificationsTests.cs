@@ -100,6 +100,7 @@ public sealed class NotificationsTests : SignedInTests
     public async Task ANewerReleaseNotifiesTheAdministratorsOnce()
     {
         Factory.Releases.Latest = "v" + NewerVersion;
+        await SetUpdateCheckAsync(enabled: true);
         using HttpClient bobClient = await SignInAsBobAsync();
 
         await RunUpdateCheckAsync();
@@ -116,6 +117,17 @@ public sealed class NotificationsTests : SignedInTests
     public async Task TheCurrentReleaseDoesNotNotify()
     {
         Factory.Releases.Latest = "v" + Product.Version;
+        await SetUpdateCheckAsync(enabled: true);
+
+        await RunUpdateCheckAsync();
+
+        Assert.Empty(await Client.ListNotificationsAsync());
+    }
+
+    [Fact]
+    public async Task TheUpdateCheckIsOffByDefault()
+    {
+        Factory.Releases.Latest = "v" + NewerVersion;
 
         await RunUpdateCheckAsync();
 
@@ -126,13 +138,25 @@ public sealed class NotificationsTests : SignedInTests
     public async Task ADisabledUpdateCheckDoesNotNotify()
     {
         Factory.Releases.Latest = "v" + NewerVersion;
-        ServerSettings disabled = new(ExternalUrl: null, UpdateCheck: false);
-        (await Client.PutAsJsonAsync("/api/settings/server", disabled, HttpClientExtensions.JsonOptions, CancellationToken))
-            .EnsureSuccessStatusCode();
+        await SetUpdateCheckAsync(enabled: true);
+        await SetUpdateCheckAsync(enabled: false);
 
         await RunUpdateCheckAsync();
 
         Assert.Empty(await Client.ListNotificationsAsync());
+    }
+
+    [Fact]
+    public void ChecksTheReleasesOfTheFork()
+    {
+        Assert.Equal("https://github.com/albrtbc/guardou/releases/tag/v0.13.0-fork.1", Product.ReleaseUrl("0.13.0-fork.1"));
+    }
+
+    private async Task SetUpdateCheckAsync(bool enabled)
+    {
+        ServerSettings settings = new(ExternalUrl: null, UpdateCheck: enabled);
+        (await Client.PutAsJsonAsync("/api/settings/server", settings, HttpClientExtensions.JsonOptions, CancellationToken))
+            .EnsureSuccessStatusCode();
     }
 
     private async Task RunUpdateCheckAsync()
