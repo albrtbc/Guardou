@@ -15,7 +15,7 @@ Caddy, Cloudflare and nginx are used as examples. Any proxy that can do the same
 
 - Set **External URL** under **Admin → Settings → Server**, or `EXTERNAL_URL` ([below](#external_url)).
 - Permit request bodies at least as large as the upload chunk size (`UPLOAD_CHUNK_SIZE_MB`, default 64 MB). In nginx that is `client_max_body_size`; Caddy sets no limit by default.
-- Forward WebSocket connections (the `Upgrade` and `Connection` headers) for `/api/events` on the host where people sign in. Realtime updates and notifications use them. Without WebSockets, the client falls back to server-sent events or long polling. Caddy forwards them by default; nginx needs `proxy_http_version 1.1;`, `proxy_set_header Upgrade $http_upgrade;` and `proxy_set_header Connection "upgrade";`.
+- Forward WebSocket connections (the `Upgrade` and `Connection` headers) for `/api/events` on the host where people sign in. Realtime updates and notifications use them. Without WebSockets, the client falls back to server-sent events or long polling. Caddy forwards them by default; nginx needs `proxy_http_version 1.1;`, `proxy_set_header Upgrade $http_upgrade;` and `proxy_set_header Connection "upgrade";`. Guardou refuses (`403`) a browser connection to `/api/events` whose origin is neither the `Host` the request reached it with nor `EXTERNAL_URL`, so pass the original `Host` on (nginx: `proxy_set_header Host $host;`) or set `EXTERNAL_URL`.
 - List the proxy in `TRUSTED_PROXIES` ([below](#trusted_proxies)). Otherwise every client has the proxy's address, and they all share one `AUTH_RATE_LIMIT` budget.
 
 ---

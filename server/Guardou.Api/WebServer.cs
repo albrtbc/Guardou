@@ -58,6 +58,8 @@ public static class WebServer
         services.ConfigureHttpJsonOptions(options => ConfigureJson(options.SerializerOptions));
         services.AddSignalR().AddJsonProtocol(options => ConfigureJson(options.PayloadSerializerOptions));
         services.AddSingleton<IRealtimeEvents, HubRealtimeEvents>();
+        services.AddSingleton<EventsConnections>();
+        services.AddHostedService<EventsRevalidationWorker>();
         Policies.Add(services.AddAuthorizationBuilder());
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, PasswordChangeResultHandler>();
         services.AddSingleton<ProblemResponses>();
@@ -111,13 +113,14 @@ public static class WebServer
         StaticFileOptions staticFiles = new() { OnPrepareResponse = RevalidateStaticFile };
         app.UseStaticFiles(staticFiles);
         app.UseRateLimiter();
+        app.UseEventsOrigin();
         app.UseAuthentication();
         app.UseTokenSessionValidation();
         app.UseAuthorization();
 
         app.MapControllers();
         app.MapUploadContent();
-        app.MapHub<EventsHub>(EventsHub.Path);
+        app.MapHub<EventsHub>(EventsHub.Path, options => options.CloseOnAuthenticationExpiration = true);
         app.MapHealthChecks("/health").AllowAnonymous();
         app.MapFallback("/api/{**path}", () => Results.NotFound()).AllowAnonymous();
         app.MapFallbackToFile("index.html", staticFiles).AllowAnonymous();

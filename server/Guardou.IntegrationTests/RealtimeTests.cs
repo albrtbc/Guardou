@@ -6,10 +6,13 @@ using Guardou.Api.Models;
 using Guardou.Api.Realtime;
 using Guardou.Application.Files;
 using Guardou.Application.Notifications;
+using Guardou.Application.Users;
 using Guardou.Domain.Notifications;
+using Guardou.Domain.Settings;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Guardou.IntegrationTests;
@@ -24,6 +27,69 @@ public sealed class RealtimeTests : SignedInTests
         HttpResponseMessage response = await Factory.CreateClient().PostAsync("/api/events/negotiate?negotiateVersion=1", null, CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("https://evil.example")]
+    [InlineData("http://localhost.evil.example")]
+    [InlineData("null")]
+    public async Task RefusesASignedInConnectionFromAnotherOrigin(string origin)
+    {
+        HttpResponseMessage response = await NegotiateAsync(origin);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AcceptsTheOwnOriginAndTheExternalUrl()
+    {
+        HttpResponseMessage own = await NegotiateAsync("http://localhost");
+        ServerSettings external = new(ExternalUrl: "https://guardou.example.com");
+        (await Client.PutAsJsonAsync("/api/settings/server", external, HttpClientExtensions.JsonOptions, CancellationToken))
+            .EnsureSuccessStatusCode();
+        HttpResponseMessage configured = await NegotiateAsync("https://guardou.example.com");
+
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, configured.StatusCode);
+    }
+
+    [Fact]
+    public async Task APasswordChangeClosesTheOpenConnections()
+    {
+        await using HubConnection bob = await ConnectAsync(BobUsername, BobPassword);
+        TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        bob.Closed += _ =>
+        {
+            closed.TrySetResult();
+            return Task.CompletedTask;
+        };
+        await using HubConnection admin = await ConnectAsync(TestServerFactory.AdminUsername, TestServerFactory.AdminPassword);
+        UserAccount account = await Client.FindUserAsync(BobUsername);
+        await Client.UpdateUserAsync(account.Id, new UserRequest(BobUsername, BobDisplayName, account.Email, "Changed-pass1", IsAdmin: false));
+
+        await using (AsyncServiceScope scope = Factory.Services.CreateAsyncScope())
+        {
+            await Factory.Services.GetRequiredService<EventsConnections>().CloseRevokedAsync(scope.ServiceProvider);
+        }
+
+        await closed.Task.WaitAsync(EventTimeout, CancellationToken);
+        Assert.Equal(HubConnectionState.Connected, admin.State);
+    }
+
+    [Fact]
+    public async Task ATokenConnectionClosesWhenTheTokenExpires()
+    {
+        Factory.Time.Advance(TimeSpan.FromHours(-2));
+        TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using HubConnection bob = await ConnectAsync(BobUsername, BobPassword, HttpTransportType.WebSockets);
+        bob.Closed += _ =>
+        {
+            closed.TrySetResult();
+            return Task.CompletedTask;
+        };
+
+        await closed.Task.WaitAsync(EventTimeout, CancellationToken);
     }
 
     [Fact]
@@ -55,6 +121,13 @@ public sealed class RealtimeTests : SignedInTests
         Assert.Equal(file.Id, received.Item?.Id);
     }
 
+    private async Task<HttpResponseMessage> NegotiateAsync(string origin)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, "/api/events/negotiate?negotiateVersion=1");
+        request.Headers.Add("Origin", origin);
+        return await Client.SendAsync(request, CancellationToken);
+    }
+
     private static async Task<T> NextAsync<T>(HubConnection connection, string method)
     {
         TaskCompletionSource<T> received = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -62,14 +135,20 @@ public sealed class RealtimeTests : SignedInTests
         return await received.Task.WaitAsync(EventTimeout, CancellationToken);
     }
 
-    private async Task<HubConnection> ConnectAsync(string username, string password)
+    private async Task<HubConnection> ConnectAsync(string username, string password, HttpTransportType transport = HttpTransportType.LongPolling)
     {
         string token = await CreateTokenAsync(username, password);
         HubConnection connection = new HubConnectionBuilder()
             .WithUrl(new Uri(Factory.Server.BaseAddress, EventsHub.Path), options =>
             {
-                options.Transports = HttpTransportType.LongPolling;
+                options.Transports = transport;
                 options.HttpMessageHandlerFactory = _ => Factory.Server.CreateHandler();
+                options.WebSocketFactory = async (context, cancellationToken) =>
+                {
+                    WebSocketClient client = Factory.Server.CreateWebSocketClient();
+                    client.ConfigureRequest = request => request.Headers.Authorization = "Bearer " + token;
+                    return await client.ConnectAsync(context.Uri, cancellationToken);
+                };
                 options.AccessTokenProvider = () => Task.FromResult<string?>(token);
             })
             .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)))

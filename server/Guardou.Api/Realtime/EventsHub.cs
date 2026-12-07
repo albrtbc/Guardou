@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.SignalR;
 namespace Guardou.Api.Realtime;
 
 [Authorize]
-internal sealed class EventsHub : Hub<IEventsClient>
+internal sealed class EventsHub(EventsConnections connections) : Hub<IEventsClient>
 {
     public const string Path = "/api/events";
 
@@ -17,6 +17,13 @@ internal sealed class EventsHub : Hub<IEventsClient>
     {
         string userId = Context.UserIdentifier ?? throw new HubException("The signed in user has no id.");
         await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId));
+        connections.Add(Context);
         await base.OnConnectedAsync();
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        connections.Remove(Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
     }
 }
