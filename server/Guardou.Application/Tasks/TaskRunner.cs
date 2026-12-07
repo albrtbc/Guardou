@@ -55,8 +55,10 @@ public sealed class TaskRunner
         await _store.SaveAsync(CancellationToken.None);
     }
 
-    public Task RecoverAsync(CancellationToken cancellationToken)
+    public async Task RecoverAsync(CancellationToken cancellationToken)
     {
-        return _store.FailAsync(TaskState.Running, QueuedTask.InterruptedError, _time.GetUtcNow(), cancellationToken);
+        DateTimeOffset now = _time.GetUtcNow();
+        await _store.ResetAsync(TaskKind.Copy, TaskState.Running, now, cancellationToken);
+        await _store.FailAsync(TaskState.Running, QueuedTask.InterruptedError, now, cancellationToken);
     }
 }

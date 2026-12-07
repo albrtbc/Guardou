@@ -103,6 +103,24 @@ public sealed class TaskRunnerTests
         Assert.Equal("The image is broken.", failed.Error);
     }
 
+    [Fact]
+    public async Task RecoveringQueuesTheInterruptedCopiesAgain()
+    {
+        QueuedTask copy = QueuedTask.Create(TaskKind.Copy, Guid.NewGuid(), TaskPriority.Normal, Now);
+        QueuedTask preview = QueuedTask.Create(TaskKind.Preview, Guid.NewGuid(), TaskPriority.Normal, Now);
+        FakeTaskStore.Start(copy);
+        FakeTaskStore.Start(preview);
+        _store.Add(copy);
+        _store.Add(preview);
+
+        await RunnerOf().RecoverAsync(CancellationToken);
+
+        Assert.Equal(TaskState.Pending, copy.State);
+        Assert.Null(copy.Error);
+        Assert.Equal(TaskState.Failed, preview.State);
+        Assert.Equal(QueuedTask.InterruptedError, preview.Error);
+    }
+
     private TaskRunner RunnerOf(params ITaskHandler[] handlers)
     {
         return new TaskRunner(_store, handlers, _signal, TimeProvider.System);

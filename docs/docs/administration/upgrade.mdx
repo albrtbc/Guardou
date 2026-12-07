@@ -38,7 +38,7 @@ The fork adds no database migrations of its own. Each fork release `X.Y.Z-fork.N
 ## What you will notice on the first start
 
 - **Everyone signs in again once.** Sessions started before the upgrade don't carry the sign-in time that the fork checks, so they are refused. From now on a session lasts at most 30 days from the sign-in, however often it is used.
-- **Tasks that were running become failed.** A task that was still `Running` when the old version stopped is marked `Failed`, with a message that starts with "Interrupted". Open the admin Tasks page (`/admin/tasks`) and use **Reset** on a task, or **Retry failed tasks**, to queue them again. At most one task per worker is affected.
+- **Tasks that were running become failed.** A preview or search task that was still `Running` when the old version stopped is marked `Failed`, with a message that starts with "Interrupted". Copy tasks are queued again instead. Open the admin Tasks page (`/admin/tasks`) and use **Reset** on a task, or **Retry failed tasks**, to queue them again. At most one task per worker is affected.
 - **Existing data keeps its file modes.** Only new files and folders are created with the stricter `0600` and `0700` modes. See [File permissions](./backup.mdx#file-permissions).
 - **`PUID` and `PGID` can't be `0`.** The container refuses to start as root. Set them to the owner of the data folder (default `1000`).
 - **Set `TRUSTED_PROXIES` if you use a reverse proxy.** Without it, all clients look like the proxy: they share one rate-limit bucket (10 sign-ins per minute, and the share API burst), and session cookies lose the `Secure` flag behind TLS. See [Reverse Proxy](./reverse-proxy.mdx#trusted_proxies).
