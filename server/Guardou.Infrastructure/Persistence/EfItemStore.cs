@@ -153,6 +153,11 @@ internal sealed class EfItemStore(
         return updated > 0;
     }
 
+    public async Task<long> PendingCopyBytesAsync(CancellationToken cancellationToken)
+    {
+        return await Items.Where(item => item.CopySourceKey != null).SumAsync(item => item.Size, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<string>> StorageKeysAsync(string ownerId, CancellationToken cancellationToken)
     {
         List<string?> keys = await Items.Where(item => item.OwnerId == ownerId).Select(item => item.StorageKey).ToListAsync(cancellationToken);

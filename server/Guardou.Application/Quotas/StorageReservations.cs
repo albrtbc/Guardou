@@ -1,3 +1,4 @@
+using Guardou.Application.Files;
 using Guardou.Application.Settings;
 using Guardou.Application.Uploads;
 using Guardou.Domain.Files;
@@ -12,6 +13,7 @@ internal sealed class StorageReservations(
     IStorageCapacity capacity,
     IUploadStore uploads,
     IUploadContent content,
+    IItemStore items,
     EffectiveSettings<ServerSettings> settings)
 {
     public async Task<T> ReserveAsync<T>(string ownerId, long bytes, Func<Task<T>> work, CancellationToken cancellationToken)
@@ -56,7 +58,7 @@ internal sealed class StorageReservations(
         await writes.Gate.WaitAsync(cancellationToken);
         try
         {
-            long taken = await PendingUploadBytesAsync(cancellationToken) + writes.InFlight;
+            long taken = await PendingUploadBytesAsync(cancellationToken) + await items.PendingCopyBytesAsync(cancellationToken) + writes.InFlight;
             if (capacity.AvailableBytes() - await ReserveBytesAsync(cancellationToken) - taken < bytes)
             {
                 throw new InsufficientStorageException();

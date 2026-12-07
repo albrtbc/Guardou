@@ -26,7 +26,7 @@ These variables override the settings under **Admin → Settings**. A field that
 | `UPLOAD_CONCURRENCY`   | `3`     | Files that each client uploads at the same time. 1 to 6.                 |
 | `UPLOAD_CHUNK_SIZE_MB` | `64`    | The size of each upload request. 1 to 90. See [Reverse Proxy](./reverse-proxy). |
 | `MAX_FILE_SIZE_MB`     |         | The largest file a user can upload, in MB. Larger uploads are refused with `413`. Not set means no limit. 1 to 1,048,576. |
-| `MIN_FREE_SPACE_MB`    | `1024`  | The free space the server keeps, in MB. An upload or a copy that would leave less is refused with `507`. The bytes still pending in unfinished uploads of all users count as used. 0 to 1,048,576, where 0 keeps no reserve. |
+| `MIN_FREE_SPACE_MB`    | `1024`  | The free space the server keeps, in MB. An upload or a copy that would leave less is refused with `507`. The bytes still pending in unfinished uploads and in copies that are not done yet, of all users, count as used. 0 to 1,048,576, where 0 keeps no reserve. |
 | `SIGNUP_ENABLED`       | `false` | `true` lets visitors create user accounts. See [Users](./users#sign-up). |
 | `UPDATE_CHECK_ENABLED` | `true`  | `false` stops the daily check for a new release on GitHub.               |
 

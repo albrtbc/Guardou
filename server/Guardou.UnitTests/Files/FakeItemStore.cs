@@ -133,6 +133,11 @@ internal sealed class FakeItemStore : IItemStore
         throw new NotSupportedException();
     }
 
+    public Task<long> PendingCopyBytesAsync(CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException();
+    }
+
     public Task<IReadOnlyList<string>> StorageKeysAsync(string ownerId, CancellationToken cancellationToken)
     {
         throw new NotSupportedException();

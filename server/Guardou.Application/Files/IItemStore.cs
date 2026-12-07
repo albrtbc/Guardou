@@ -40,6 +40,8 @@ public interface IItemStore
 
     Task<bool> CompleteCopyAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<long> PendingCopyBytesAsync(CancellationToken cancellationToken);
+
     Task<IReadOnlyList<string>> StorageKeysAsync(string ownerId, CancellationToken cancellationToken);
 
     void Add(Item item);

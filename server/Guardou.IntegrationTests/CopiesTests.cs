@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Guardou.Application.Files;
+using Guardou.Application.Quotas;
 using Guardou.Application.Tasks;
 
 namespace Guardou.IntegrationTests;
@@ -61,6 +62,26 @@ public sealed class CopiesTests : SignedInTests
         Assert.Equal([copy.Id], trash?.Select(entry => entry.Entry.Id));
         Assert.Empty(await Client.ListTasksAsync("?kind=copy"));
         Assert.Empty(BlobFiles());
+    }
+
+    [Fact]
+    public async Task PendingCopiesCountAgainstTheFreeSpace()
+    {
+        ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
+        ItemEntry folder = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
+        Factory.Capacity.LeaveRoomFor(9);
+
+        HttpResponseMessage first = await Client.TransferAsync("copy", file.Id, folder.Id);
+        HttpResponseMessage second = await Client.TransferAsync("copy", file.Id, ItemsApi.Root, ConflictPolicy.Rename);
+        HttpResponseMessage upload = await Client.StartUploadAsync(ItemsApi.Root, "b.txt", 5);
+        await RunCopyTasksAsync();
+        HttpResponseMessage afterCopy = await Client.TransferAsync("copy", file.Id, ItemsApi.Root, ConflictPolicy.Rename);
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.InsufficientStorage, second.StatusCode);
+        Assert.Equal([InsufficientStorageException.Code], await UsersApi.ReadErrorCodesAsync(second));
+        Assert.Equal(HttpStatusCode.InsufficientStorage, upload.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, afterCopy.StatusCode);
     }
 
     private async Task RunCopyTasksAsync()
