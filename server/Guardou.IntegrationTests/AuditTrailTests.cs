@@ -8,6 +8,7 @@ using Guardou.Application.Users;
 using Guardou.Domain.Authentication;
 using Guardou.Domain.Settings;
 using Guardou.Domain.Shares;
+using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -131,6 +132,65 @@ public sealed class AuditTrailTests : SignedInTests
         Assert.Equal(true, AuditEvents(9013, 9013).Single().Properties["IsAdmin"]);
         Assert.Equal([false, true], AuditEvents(9011, 9011).Select(log => (bool)log.Properties["PasswordChanged"]!));
         Assert.DoesNotContain(_logs.Logs.SelectMany(entry => entry.Texts), text => text.Contains("Carol-Secret", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task LogsASignUpAndOwnPasswordChangesWithoutThePasswords()
+    {
+        const string password = "Carol-Secret-Pass-1";
+        await Client.PutAsJsonAsync("/api/settings/server", new ServerSettings(null, Signup: true), HttpClientExtensions.JsonOptions, CancellationToken);
+        using HttpClient carol = Factory.CreateClient();
+        await carol.RefreshAntiforgeryTokenAsync();
+        _logs.Clear();
+
+        (await carol.PostAsJsonAsync("/api/auth/signup", new RegisterRequest("carol", "Carol", "carol@example.com", password), CancellationToken))
+            .EnsureSuccessStatusCode();
+        await carol.RefreshAntiforgeryTokenAsync();
+        HttpResponseMessage wrong = await carol.PutAsJsonAsync("/api/users/me/password", new PasswordChangeRequest(WrongPassword, password + "2"), CancellationToken);
+        HttpResponseMessage changed = await carol.PutAsJsonAsync("/api/users/me/password", new PasswordChangeRequest(password, password + "2"), CancellationToken);
+        string carolId = (await Client.FindUserAsync("carol")).Id;
+
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        Assert.Equal([9007, 9009, 9008], AuditEvents(9007, 9009).Select(log => log.EventId.Id));
+        Assert.All(AuditEvents(9007, 9009), log => Assert.Equal(carolId, log.Properties["UserId"]));
+        Assert.Equal("carol", AuditEvents(9007, 9007).Single().Properties["Username"]);
+        Assert.DoesNotContain(_logs.Logs.SelectMany(entry => entry.Texts), text => text.Contains("Carol-Secret", StringComparison.Ordinal));
+        Assert.DoesNotContain(_logs.Logs.SelectMany(entry => entry.Texts), text => text.Contains(WrongPassword, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task LogsAnUnlockWithTheActor()
+    {
+        string adminId = (await Client.FindUserAsync(TestServerFactory.AdminUsername)).Id;
+        string bobId = (await Client.FindUserAsync(BobUsername)).Id;
+        _logs.Clear();
+
+        (await Client.PostAsync($"/api/users/{bobId}/unlock", content: null, CancellationToken)).EnsureSuccessStatusCode();
+
+        CapturedLog log = Assert.Single(AuditEvents(9015, 9015));
+        Assert.Equal(adminId, log.Properties["ActorId"]);
+        Assert.Equal(bobId, log.Properties["UserId"]);
+    }
+
+    [Fact]
+    public async Task LogsARefusedRefreshOfAValidTokenOnly()
+    {
+        HttpResponseMessage created = await Factory.CreateClient().PostAsJsonAsync("/api/auth/token", new TokenRequest(BobUsername, BobPassword), CancellationToken);
+        AccessTokenResponse tokens = await created.Content.ReadFromJsonAsync<AccessTokenResponse>(CancellationToken)
+            ?? throw new InvalidOperationException("The token response is missing.");
+        UserAccount bob = await Client.FindUserAsync(BobUsername);
+        await Client.UpdateUserAsync(bob.Id, new UserRequest(BobUsername, BobDisplayName, bob.Email, "Changed-pass1", IsAdmin: false));
+        _logs.Clear();
+
+        HttpResponseMessage invalid = await Factory.CreateClient().PostAsJsonAsync("/api/auth/refresh", new RefreshRequest("not-a-token"), CancellationToken);
+        HttpResponseMessage refused = await Factory.CreateClient().PostAsJsonAsync("/api/auth/refresh", new RefreshRequest(tokens.RefreshToken), CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, invalid.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        CapturedLog log = Assert.Single(AuditEvents(9050, 9050));
+        Assert.Equal(bob.Id, log.Properties["UserId"]);
+        Assert.Equal(LogLevel.Warning, log.Level);
     }
 
     [Fact]

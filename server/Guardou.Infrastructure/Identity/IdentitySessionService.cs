@@ -103,19 +103,18 @@ internal sealed class IdentitySessionService(
             return false;
         }
 
-        if (SessionCookie.AuthTimeOf(ticket.Principal) is not { } authTime || !SessionCookie.IsWithinMaxAge(authTime, now))
+        DateTimeOffset? authTime = SessionCookie.AuthTimeOf(ticket.Principal);
+        ApplicationUser? user = authTime is { } signedIn && SessionCookie.IsWithinMaxAge(signedIn, now)
+            ? await signInManager.ValidateSecurityStampAsync(ticket.Principal)
+            : null;
+        if (user is null || authTime is null || await signInManager.UserManager.IsLockedOutAsync(user))
         {
-            return false;
-        }
-
-        ApplicationUser? user = await signInManager.ValidateSecurityStampAsync(ticket.Principal);
-        if (user is null || await signInManager.UserManager.IsLockedOutAsync(user))
-        {
+            audit.TokenRefreshRefused(signInManager.UserManager.GetUserId(ticket.Principal));
             return false;
         }
 
         ClaimsPrincipal principal = await signInManager.CreateUserPrincipalAsync(user);
-        ((ClaimsIdentity)principal.Identity!).AddClaim(SessionCookie.AuthTimeClaim(authTime));
+        ((ClaimsIdentity)principal.Identity!).AddClaim(SessionCookie.AuthTimeClaim(authTime.Value));
         await Context.SignInAsync(IdentityConstants.BearerScheme, principal);
         return true;
     }

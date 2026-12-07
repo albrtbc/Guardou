@@ -69,6 +69,7 @@ public sealed class UserAccounts(
     {
         UserAccount account = await GetAsync(id);
         await store.UnlockAsync(account.Id);
+        audit.UserUnlocked(account.Id);
         return await GetAsync(id);
     }
 

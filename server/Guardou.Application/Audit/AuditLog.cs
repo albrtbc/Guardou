@@ -68,6 +68,27 @@ public sealed partial class AuditLog
         LogRegistered(userId, username, ClientIp);
     }
 
+    public void SignedUp(string userId, string username)
+    {
+        username = Text(username);
+        LogSignedUp(userId, username, ClientIp);
+    }
+
+    public void PasswordChanged(string userId)
+    {
+        LogPasswordChanged(userId, ClientIp);
+    }
+
+    public void PasswordChangeFailed(string userId)
+    {
+        LogPasswordChangeFailed(userId, ClientIp);
+    }
+
+    public void TokenRefreshRefused(string? userId)
+    {
+        LogTokenRefreshRefused(userId, ClientIp);
+    }
+
     public void UserCreated(string userId, string username, bool isAdmin)
     {
         username = Text(username);
@@ -94,6 +115,11 @@ public sealed partial class AuditLog
     {
         provider = Text(provider);
         LogUserLoginRemoved(ActorId, ClientIp, userId, provider);
+    }
+
+    public void UserUnlocked(string userId)
+    {
+        LogUserUnlocked(ActorId, ClientIp, userId);
     }
 
     public void SettingsChanged(string section)
@@ -189,6 +215,15 @@ public sealed partial class AuditLog
     [LoggerMessage(EventId = 9006, EventName = "Registered", Level = LogLevel.Information, Message = "User {UserId} ({Username}) registered as the first administrator from {ClientIp}.")]
     private partial void LogRegistered(string userId, string username, string? clientIp);
 
+    [LoggerMessage(EventId = 9007, EventName = "SignedUp", Level = LogLevel.Information, Message = "User {UserId} ({Username}) signed up from {ClientIp}.")]
+    private partial void LogSignedUp(string userId, string username, string? clientIp);
+
+    [LoggerMessage(EventId = 9008, EventName = "PasswordChanged", Level = LogLevel.Information, Message = "User {UserId} changed their own password from {ClientIp}.")]
+    private partial void LogPasswordChanged(string userId, string? clientIp);
+
+    [LoggerMessage(EventId = 9009, EventName = "PasswordChangeFailed", Level = LogLevel.Warning, Message = "User {UserId} failed to change their own password from {ClientIp}.")]
+    private partial void LogPasswordChangeFailed(string userId, string? clientIp);
+
     [LoggerMessage(EventId = 9010, EventName = "UserCreated", Level = LogLevel.Information, Message = "User {UserId} ({Username}, administrator: {IsAdmin}) was created by {ActorId} from {ClientIp}.")]
     private partial void LogUserCreated(string? actorId, string? clientIp, string userId, string username, bool isAdmin);
 
@@ -203,6 +238,9 @@ public sealed partial class AuditLog
 
     [LoggerMessage(EventId = 9014, EventName = "UserLoginRemoved", Level = LogLevel.Information, Message = "The {Provider} login of user {UserId} was removed by {ActorId} from {ClientIp}.")]
     private partial void LogUserLoginRemoved(string? actorId, string? clientIp, string userId, string provider);
+
+    [LoggerMessage(EventId = 9015, EventName = "UserUnlocked", Level = LogLevel.Information, Message = "User {UserId} was unlocked by {ActorId} from {ClientIp}.")]
+    private partial void LogUserUnlocked(string? actorId, string? clientIp, string userId);
 
     [LoggerMessage(EventId = 9020, EventName = "SettingsChanged", Level = LogLevel.Information, Message = "The {Section} settings were changed by {ActorId} from {ClientIp}.")]
     private partial void LogSettingsChanged(string? actorId, string? clientIp, string section);
@@ -227,4 +265,7 @@ public sealed partial class AuditLog
 
     [LoggerMessage(EventId = 9041, EventName = "SharedImageServed", Level = LogLevel.Debug, Message = "Share {ShareId} item {ItemId} accessed ({Action}) from {ClientIp}, actor {ActorId}.")]
     private partial void LogSharedImageServed(string? actorId, Guid shareId, string itemId, ShareAccessKind action, string? clientIp);
+
+    [LoggerMessage(EventId = 9050, EventName = "TokenRefreshRefused", Level = LogLevel.Warning, Message = "A token refresh for user {UserId} was refused from {ClientIp}.")]
+    private partial void LogTokenRefreshRefused(string? userId, string? clientIp);
 }
