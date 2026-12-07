@@ -21,7 +21,7 @@ class SourceCodeLink extends ConsumerWidget {
       child: Center(
         heightFactor: 1,
         child: TextButton(
-          onPressed: () => ref.read(browserLocationProvider).open(Uri.parse(sourceCodeUrl)),
+          onPressed: () => ref.read(browserLocationProvider).openInNewTab(Uri.parse(sourceCodeUrl)),
           style: TextButton.styleFrom(
             foregroundColor: theme.colorScheme.onSurfaceVariant,
             visualDensity: VisualDensity.compact,

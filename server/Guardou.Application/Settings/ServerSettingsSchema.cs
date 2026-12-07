@@ -32,6 +32,14 @@ internal sealed class ServerSettingsSchema : ISettingsSchema<ServerSettings>
             nameof(ServerSettings.MinFreeSpaceMb),
             settings => settings.MinFreeSpaceMb.ToString(CultureInfo.InvariantCulture),
             new(SettingsVariables.MinFreeSpaceMb, overrides => overrides.MinFreeSpaceMb is not null, (target, source) => target with { MinFreeSpaceMb = source.MinFreeSpaceMb })),
+        new(
+            nameof(ServerSettings.Signup),
+            settings => settings.Signup ? bool.TrueString : bool.FalseString,
+            new(SettingsVariables.SignupEnabled, overrides => overrides.SignupEnabled is not null, (target, source) => target with { Signup = source.Signup })),
+        new(
+            nameof(ServerSettings.UpdateCheck),
+            settings => settings.UpdateCheck ? bool.TrueString : bool.FalseString,
+            new(SettingsVariables.UpdateCheckEnabled, overrides => overrides.UpdateCheckEnabled is not null, (target, source) => target with { UpdateCheck = source.UpdateCheck })),
     ];
 
     public static ServerSettings Normalize(ServerSettings settings)
@@ -77,6 +85,8 @@ internal sealed class ServerSettingsSchema : ISettingsSchema<ServerSettings>
             overrides.UploadConcurrency ?? ServerSettings.Initial.UploadConcurrency,
             overrides.UploadChunkSizeMb ?? ServerSettings.Initial.UploadChunkSizeMb,
             overrides.MaxFileSizeMb,
-            overrides.MinFreeSpaceMb ?? ServerSettings.Initial.MinFreeSpaceMb));
+            overrides.MinFreeSpaceMb ?? ServerSettings.Initial.MinFreeSpaceMb,
+            overrides.SignupEnabled ?? ServerSettings.Initial.Signup,
+            overrides.UpdateCheckEnabled ?? ServerSettings.Initial.UpdateCheck));
     }
 }

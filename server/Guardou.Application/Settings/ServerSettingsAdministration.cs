@@ -36,6 +36,8 @@ public sealed class ServerSettingsAdministration(EffectiveSettings<ServerSetting
             effective.UploadChunkSizeMb,
             effective.MaxFileSizeMb,
             effective.MinFreeSpaceMb,
+            effective.Signup,
+            effective.UpdateCheck,
             settings.Locked);
     }
 }

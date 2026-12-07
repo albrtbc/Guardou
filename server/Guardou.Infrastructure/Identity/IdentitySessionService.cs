@@ -4,14 +4,17 @@ using Guardou.Application.Authentication;
 using Guardou.Domain.Authentication;
 using Guardou.Infrastructure.Identity.Oidc;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 
 namespace Guardou.Infrastructure.Identity;
 
 internal sealed class IdentitySessionService(
     SignInManager<ApplicationUser> signInManager,
     OidcSignOut oidcSignOut,
+    IOptionsMonitor<BearerTokenOptions> bearerOptions,
     TimeProvider time,
     AuditLog audit) : ISessionService
 {
@@ -23,14 +26,14 @@ internal sealed class IdentitySessionService(
 
     private HttpContext Context => signInManager.Context;
 
-    public async Task<bool> SignInAsync(string username, string password, bool persistent)
+    public async Task<PasswordLoginStatus> SignInAsync(string username, string password, SessionType type, bool persistent)
     {
         UserManager<ApplicationUser> users = signInManager.UserManager;
         if (await users.FindByNameAsync(username) is not { } user)
         {
             SpendPasswordCheck(users, password);
             audit.SignInFailed(username);
-            return false;
+            return PasswordLoginStatus.InvalidCredentials;
         }
 
         if (!user.LockoutEnabled)
@@ -53,7 +56,7 @@ internal sealed class IdentitySessionService(
                 audit.SignInFailed(username);
             }
 
-            return false;
+            return PasswordLoginStatus.InvalidCredentials;
         }
 
         SignInResult result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
@@ -68,14 +71,15 @@ internal sealed class IdentitySessionService(
                 audit.SignInFailed(username);
             }
 
-            return false;
+            return PasswordLoginStatus.InvalidCredentials;
         }
 
+        signInManager.AuthenticationScheme = type == SessionType.Token ? IdentityConstants.BearerScheme : IdentityConstants.ApplicationScheme;
         AuthenticationProperties properties = new() { IsPersistent = persistent };
         SessionCookie.StampAuthTime(properties, time.GetUtcNow());
         await signInManager.SignInWithClaimsAsync(user, properties, [new Claim("amr", "pwd")]);
         audit.SignInSucceeded(user.Id, username);
-        return true;
+        return PasswordLoginStatus.SignedIn;
     }
 
     // One PBKDF2 verification against a dummy hash, so a refusal that needs no real check costs the same as a wrong password.
@@ -86,6 +90,25 @@ internal sealed class IdentitySessionService(
     {
         s_unknownHash ??= users.PasswordHasher.HashPassword(Unknown, Guid.NewGuid().ToString("N"));
         users.PasswordHasher.VerifyHashedPassword(Unknown, s_unknownHash, password);
+    }
+
+    public async Task<bool> RefreshTokenAsync(string refreshToken)
+    {
+        AuthenticationTicket? ticket = bearerOptions.Get(IdentityConstants.BearerScheme).RefreshTokenProtector.Unprotect(refreshToken);
+        if (ticket?.Properties.ExpiresUtc is not { } expires || time.GetUtcNow() >= expires)
+        {
+            return false;
+        }
+
+        ApplicationUser? user = await signInManager.ValidateSecurityStampAsync(ticket.Principal);
+        if (user is null || await signInManager.UserManager.IsLockedOutAsync(user))
+        {
+            return false;
+        }
+
+        ClaimsPrincipal principal = await signInManager.CreateUserPrincipalAsync(user);
+        await Context.SignInAsync(IdentityConstants.BearerScheme, principal);
+        return true;
     }
 
     public async Task<ExternalLogin?> ReadExternalLoginAsync()
@@ -113,6 +136,11 @@ internal sealed class IdentitySessionService(
 
     public async Task<string?> SignOutAsync(CancellationToken cancellationToken)
     {
+        if (SessionSchemes.UsesBearer(Context.Request))
+        {
+            return null;
+        }
+
         audit.SignedOut();
         string? idToken = await Context.GetTokenAsync(IdentityConstants.ApplicationScheme, IdTokenName);
         await signInManager.SignOutAsync();
@@ -121,7 +149,7 @@ internal sealed class IdentitySessionService(
 
     public async Task RefreshAsync(string userId)
     {
-        if (await signInManager.UserManager.FindByIdAsync(userId) is { } user)
+        if (!SessionSchemes.UsesBearer(Context.Request) && await signInManager.UserManager.FindByIdAsync(userId) is { } user)
         {
             await signInManager.RefreshSignInAsync(user);
         }

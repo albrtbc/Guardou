@@ -12,6 +12,7 @@ public sealed class ForwardedHeadersTests
     private const string TrustedProxiesKey = "Hosting:TrustedProxies";
     private const string RemoteHeader = RemoteAddressFilter.Header;
     private const int LoginBudget = 10;
+    private const string LoginBudgetSetting = "10";
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -183,7 +184,9 @@ public sealed class ForwardedHeadersTests
     {
         return new TestServerFactory
         {
-            Settings = trusted is null ? new Dictionary<string, string>() : new Dictionary<string, string> { [TrustedProxiesKey] = trusted },
+            Settings = trusted is null
+                ? new Dictionary<string, string> { [TestServerFactory.RateLimitKey] = LoginBudgetSetting }
+                : new Dictionary<string, string> { [TestServerFactory.RateLimitKey] = LoginBudgetSetting, [TrustedProxiesKey] = trusted },
             TestServices = services => services.AddSingleton<IStartupFilter, RemoteAddressFilter>(),
         };
     }

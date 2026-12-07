@@ -7,9 +7,12 @@ BrowserLocation createBrowserLocation() => const _WebBrowserLocation();
 class _WebBrowserLocation implements BrowserLocation {
   const _WebBrowserLocation();
 
+  static const _newTab = '_blank';
+  static const _noOpenerOrReferrer = 'noopener,noreferrer';
+
   @override
   void assign(Uri uri) => web.window.location.assign(uri.toString());
 
   @override
-  void open(Uri uri) => web.window.open(uri.toString(), '_blank', 'noopener,noreferrer');
+  void openInNewTab(Uri uri) => web.window.open(uri.toString(), _newTab, _noOpenerOrReferrer);
 }

@@ -136,6 +136,8 @@ public sealed class StorageLimitsTests : SignedInTests
         Factory.Capacity.LeaveRoomFor(5);
         HttpResponseMessage accepted = await Client.TransferAsync("copy", file.Id, folder.Id);
 
+        await Client.WaitForIdleQueuesAsync();
+
         Assert.Equal(HttpStatusCode.InsufficientStorage, refused.StatusCode);
         Assert.Equal([InsufficientStorageException.Code], await UsersApi.ReadErrorCodesAsync(refused));
         Assert.Equal(blobs.Count + 1, BlobFiles().Count);

@@ -311,7 +311,7 @@ void main() {
 
     await tester.tap(find.text('Source code'));
 
-    verify(() => location.open(Uri.parse(sourceCodeUrl))).called(1);
+    verify(() => location.openInNewTab(Uri.parse(sourceCodeUrl))).called(1);
   });
 
   testWidgets('links to the source code from a shared file', (tester) async {

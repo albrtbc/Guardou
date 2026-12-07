@@ -15,6 +15,8 @@ Caddy, Cloudflare and nginx are used as examples. Any proxy that can do the same
 
 - Set **External URL** under **Admin → Settings → Server**, or `EXTERNAL_URL` ([below](#external_url)).
 - Permit request bodies at least as large as the upload chunk size (`UPLOAD_CHUNK_SIZE_MB`, default 64 MB). In nginx that is `client_max_body_size`; Caddy sets no limit by default.
+- Forward WebSocket connections (the `Upgrade` and `Connection` headers) for `/api/events` on the host where people sign in. Realtime updates and notifications use them. Without WebSockets, the client falls back to server-sent events or long polling. Caddy forwards them by default; nginx needs `proxy_http_version 1.1;`, `proxy_set_header Upgrade $http_upgrade;` and `proxy_set_header Connection "upgrade";`.
+- List the proxy in `TRUSTED_PROXIES` ([below](#trusted_proxies)). Otherwise every client has the proxy's address, and they all share one `AUTH_RATE_LIMIT` budget.
 
 ---
 
@@ -131,7 +133,7 @@ AllowedHosts=share.example.com;guardou.internal.example.com;localhost;127.0.0.1
 
 ### The rules
 
-Allow `GET` and `HEAD` requests whose path matches one of these patterns, and deny everything else, including `/`, `/login`, `/api/auth/*`, `/api/shares/*/join`, `/health` and `/signout-oidc`:
+Allow `GET` and `HEAD` requests whose path matches one of these patterns, and deny everything else, including `/`, `/login`, `/api/auth/*`, `/api/events`, `/api/shares/*/join`, `/health` and `/signout-oidc`:
 
 ```
 ^/s/[A-Za-z0-9_-]{22}(/(folders|view)/[A-Za-z0-9_-]{22})?/?$
@@ -234,10 +236,10 @@ Guardou protects its own routes with a fallback authorization policy. A side eff
 Don't repeat these at the proxy, unless you want a stricter limit.
 
 - **Rate limits** per client IP (IPv6 clients are grouped by /64). Over the limit, the answer is `429` with `Retry-After`.
-  - Login, registration and OIDC sign-in: 10 requests per minute.
+  - Login, token, refresh, registration, sign-up, password change and OIDC sign-in: 10 requests per minute (`AUTH_RATE_LIMIT`).
   - Share links (`/api/shares/{token}` and item details): a burst of 120, refilled at 60 per minute.
   - Share previews and creator pictures: a burst of 600, refilled at 300 per minute.
-- **Account lockout.** Five failed password sign-ins lock the account for 15 minutes.
+- **Account lockout.** Five failed password sign-ins lock the account for 15 minutes (`LOCKOUT_MAX_ATTEMPTS`, `LOCKOUT_MINUTES`). An admin can unlock it earlier.
 - **Security headers.** `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, a `Content-Security-Policy` on the app's pages, and `X-Frame-Options`.
 - **Upload and archive limits.** See `MAX_FILE_SIZE_MB` and `MIN_FREE_SPACE_MB` in [Environment Variables](./environment-variables.mdx). Zip downloads are capped in size, in entries and in concurrent requests.
 - **Audit log.** Sign-ins (successes, failures and lockouts), user and settings changes, share links, and share access go to the console under the `Guardou.Audit` category, with the client IP. It stays at `Information` even if you raise `Logging__LogLevel__Default`. Set `Logging__Console__FormatterName=json` for structured logs. Share previews and creator pictures (event 9041) appear only at `Debug`: set `Logging__LogLevel__Guardou.Audit=Debug`. Passwords, tokens and setting values are never logged, and share tokens are masked in error logs. Don't turn on `Microsoft.AspNetCore` request logging or `Logging__Console__FormatterOptions__IncludeScopes`: both write share tokens in paths. User changes made with the `guardou` CLI are logged with the actor `cli`. Under Docker those lines go to the output of the `docker exec` process, not to `docker logs`.
@@ -259,6 +261,7 @@ Don't repeat these at the proxy, unless you want a stricter limit.
 - [ ] `AllowedHosts` lists every host name in use (the share host and the private host, if you have both), plus `localhost` and `127.0.0.1`.
 - [ ] `TRUSTED_PROXIES` lists only the direct proxies. After signing in through the proxy, the session cookie has the `Secure` flag.
 - [ ] Behind a tunnel or a CDN, the proxy passes the real client in `X-Forwarded-For`.
+- [ ] On the sign-in host, `/api/events` upgrades to a WebSocket (`101`).
 - [ ] If you expose share links, requests for any other path fail, in any letter case, and the share page loads. Only `/api/config`, and `/api/auth/me` if you don't answer it with `401`, are refused.
 - [ ] Bandwidth and connection limits are set on `/download` and `/view`.
 - [ ] Backups are encrypted and tested ([Backup](./backup.mdx)).

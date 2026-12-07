@@ -23,6 +23,10 @@ class ApiProblem implements Exception {
   static const fileTooLargeCode = 'fileTooLarge';
   static const storageFullCode = 'storageFull';
   static const tooManyUploadsCode = 'tooManyUploads';
+  static const copyPendingCode = 'copyPending';
+  static const lockedOutCode = 'lockedOut';
+  static const rateLimitedCode = 'rateLimited';
+  static const passwordChangeRequiredCode = 'passwordChangeRequired';
 
   bool get isUnauthorized => status == 401;
 
@@ -33,8 +37,15 @@ class ApiProblem implements Exception {
   // The tus endpoint answers 507 without a problem body, so the status counts too.
   bool get isStorageFull => codes.contains(storageFullCode) || status == 507;
 
-  // Only the upload cap carries the code; the 429 of the rate limiter has none.
   bool get isTooManyUploads => codes.contains(tooManyUploadsCode);
+
+  bool get isCopyPending => codes.contains(copyPendingCode);
+
+  bool get isLockedOut => codes.contains(lockedOutCode);
+
+  bool get isRateLimited => status == 429;
+
+  bool get isPasswordChangeRequired => codes.contains(passwordChangeRequiredCode);
 
   @override
   String toString() => 'ApiProblem($status, $title)';

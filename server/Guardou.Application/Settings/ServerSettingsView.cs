@@ -7,4 +7,6 @@ public sealed record ServerSettingsView(
     int UploadChunkSizeMb,
     int? MaxFileSizeMb,
     int MinFreeSpaceMb,
+    bool Signup,
+    bool UpdateCheck,
     IReadOnlyList<LockedSetting> Locked);

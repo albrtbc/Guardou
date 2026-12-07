@@ -4,7 +4,7 @@ using Guardou.Api.Models;
 
 namespace Guardou.IntegrationTests;
 
-public sealed class RateLimitTests(TestServerFactory factory) : IClassFixture<TestServerFactory>
+public sealed class RateLimitTests
 {
     private const string UnknownToken = "AAAAAAAAAAAAAAAAAAAAAA";
     private const int Slack = 50;
@@ -14,7 +14,11 @@ public sealed class RateLimitTests(TestServerFactory factory) : IClassFixture<Te
     [Fact]
     public async Task RefusesTheEleventhLoginWithinAMinute()
     {
-        using HttpClient client = factory.CreateClient();
+        await using TestServerFactory own = new()
+        {
+            Settings = new Dictionary<string, string> { [TestServerFactory.RateLimitKey] = "10" },
+        };
+        using HttpClient client = own.CreateClient();
 
         for (int attempt = 0; attempt < 10; attempt++)
         {

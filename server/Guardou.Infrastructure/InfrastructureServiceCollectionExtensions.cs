@@ -1,6 +1,8 @@
 using Guardou.Application.Audit;
 using Guardou.Application.Authentication;
+using System.Net.Http.Headers;
 using Guardou.Application.Files;
+using Guardou.Application.Notifications;
 using Guardou.Application.Persistence;
 using Guardou.Application.Preferences;
 using Guardou.Application.Previews;
@@ -9,6 +11,7 @@ using Guardou.Application.Settings;
 using Guardou.Application.Shares;
 using Guardou.Application.Tasks;
 using Guardou.Application.Quotas;
+using Guardou.Application.Updates;
 using Guardou.Application.Uploads;
 using Guardou.Application.Users;
 using Guardou.Domain;
@@ -22,6 +25,7 @@ using Guardou.Infrastructure.Persistence;
 using Guardou.Infrastructure.Previews;
 using Guardou.Infrastructure.Profiles;
 using Guardou.Infrastructure.Storage;
+using Guardou.Infrastructure.Updates;
 using Guardou.Infrastructure.Uploads;
 using Guardou.Infrastructure.Web;
 using Microsoft.AspNetCore.Authentication;
@@ -51,21 +55,26 @@ public static class InfrastructureServiceCollectionExtensions
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<AppDbContext>()
             .AddUserValidator<UsernameValidator>()
-            .AddUserValidator<DisplayNameValidator>();
-        services.Configure<IdentityOptions>(identity =>
+            .AddUserValidator<DisplayNameValidator>()
+            .AddClaimsPrincipalFactory<SessionClaimsFactory>();
+        services.AddOptions<AuthenticationLimits>()
+            .BindConfiguration(AuthenticationLimits.Section)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<IdentityOptions>().Configure<IOptions<AuthenticationLimits>>((identity, limits) =>
         {
             identity.User.RequireUniqueEmail = true;
             ApplyPasswordPolicy(identity.Password, PasswordPolicy.Default);
-            identity.Lockout.AllowedForNewUsers = true;
-            identity.Lockout.MaxFailedAccessAttempts = 5;
-            identity.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            ApplyLockout(identity.Lockout, limits.Value);
         });
         services.Configure<PasswordHasherOptions>(hasher => hasher.IterationCount = 210_000);
 
         services.AddScoped<IUserAccountStore, IdentityUserAccountStore>();
         services.AddScoped<IDatabaseMigrator, DatabaseMigrator>();
         services.AddScoped<ItemNameNormalizer>();
+        services.AddScoped<ItemChangeOutbox>();
         services.AddScoped<IItemStore, EfItemStore>();
+        services.AddScoped<INotificationStore, EfNotificationStore>();
         services.AddScoped<IWriteTransactions, EfWriteTransactions>();
         services.AddScoped<StorageUsageCounter>();
         services.AddScoped<IStorageQuotaStore, EfStorageQuotaStore>();
@@ -103,14 +112,14 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHttpClient<ProfilePictureDownloader>(client => client.Timeout = ProfilePictureDownloader.Timeout)
             .ConfigurePrimaryHttpMessageHandler(PublicAddressConnector.CreateHandler);
         services.AddSingleton<IProfilePictureStore, FileProfilePictureStore>();
+        services.AddHttpClient<IReleaseFeed, GitHubReleaseFeed>(ConfigureReleaseFeed);
         return services;
     }
 
     public static IServiceCollection AddWebInfrastructure(this IServiceCollection services)
     {
         new IdentityBuilder(typeof(ApplicationUser), typeof(IdentityRole), services).AddSignInManager();
-        AuthenticationBuilder authentication = services.AddAuthentication(IdentityConstants.ApplicationScheme);
-        authentication.AddIdentityCookies();
+        AuthenticationBuilder authentication = services.AddAuthentication(SessionSchemes.SelectDefault).AddSessions();
         authentication.AddOpenIdConnect(OidcSettings.Provider, _ => { });
         services.AddSingleton<IConfigureOptions<OpenIdConnectOptions>, OidcOptionsSetup>();
         services.AddSingleton<IOptionsChangeTokenSource<OpenIdConnectOptions>>(provider => provider.GetRequiredService<OidcSettingsSnapshot>());
@@ -128,9 +137,24 @@ public static class InfrastructureServiceCollectionExtensions
         return services;
     }
 
+    private static void ConfigureReleaseFeed(HttpClient client)
+    {
+        client.BaseAddress = GitHubReleaseFeed.BaseAddress;
+        client.Timeout = GitHubReleaseFeed.Timeout;
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue(Product.Name, Product.Version));
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue(GitHubReleaseFeed.MediaType));
+    }
+
     private static string ConnectionString(string databaseFile)
     {
         return new SqliteConnectionStringBuilder { DataSource = databaseFile }.ToString();
+    }
+
+    private static void ApplyLockout(LockoutOptions lockout, AuthenticationLimits limits)
+    {
+        lockout.AllowedForNewUsers = true;
+        lockout.MaxFailedAccessAttempts = limits.LockoutMaxAttempts;
+        lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(limits.LockoutMinutes);
     }
 
     private static void ApplyPasswordPolicy(PasswordOptions password, PasswordPolicy policy)

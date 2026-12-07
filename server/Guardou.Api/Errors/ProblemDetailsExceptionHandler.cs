@@ -16,8 +16,6 @@ internal sealed partial class ProblemDetailsExceptionHandler(
     IProblemDetailsService problemDetailsService,
     ILogger<ProblemDetailsExceptionHandler> logger) : IExceptionHandler
 {
-    private const string CodesExtension = "codes";
-
     public ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         int statusCode = StatusCodeOf(exception);
@@ -51,42 +49,47 @@ internal sealed partial class ProblemDetailsExceptionHandler(
         ProblemDetails problem = new() { Status = statusCode, Detail = isServerError ? null : exception.Message };
         if (exception is UserAccountRejectedException rejected)
         {
-            problem.Extensions[CodesExtension] = rejected.Errors.Select(error => error.Code).ToList();
+            problem.Extensions[ProblemResponses.CodesExtension] = rejected.Errors.Select(error => error.Code).ToList();
         }
 
         if (exception is UploadInProgressException)
         {
-            problem.Extensions[CodesExtension] = new[] { UploadInProgressException.Code };
+            problem.Extensions[ProblemResponses.CodesExtension] = new[] { UploadInProgressException.Code };
         }
 
         if (exception is ItemChangedException)
         {
-            problem.Extensions[CodesExtension] = new[] { ItemChangedException.Code };
+            problem.Extensions[ProblemResponses.CodesExtension] = new[] { ItemChangedException.Code };
+        }
+
+        if (exception is CopyPendingException)
+        {
+            problem.Extensions[ProblemResponses.CodesExtension] = new[] { CopyPendingException.Code };
         }
 
         if (exception is QuotaExceededException)
         {
-            problem.Extensions[CodesExtension] = new[] { QuotaExceededException.Code };
+            problem.Extensions[ProblemResponses.CodesExtension] = new[] { QuotaExceededException.Code };
         }
 
         if (exception is FileTooLargeException)
         {
-            problem.Extensions[CodesExtension] = new[] { FileTooLargeException.Code };
+            problem.Extensions[ProblemResponses.CodesExtension] = new[] { FileTooLargeException.Code };
         }
 
         if (exception is InsufficientStorageException)
         {
-            problem.Extensions[CodesExtension] = new[] { InsufficientStorageException.Code };
+            problem.Extensions[ProblemResponses.CodesExtension] = new[] { InsufficientStorageException.Code };
         }
 
         if (exception is TooManyUploadsException)
         {
-            problem.Extensions[CodesExtension] = new[] { TooManyUploadsException.Code };
+            problem.Extensions[ProblemResponses.CodesExtension] = new[] { TooManyUploadsException.Code };
         }
 
         if (exception is ArchiveTooLargeException)
         {
-            problem.Extensions[CodesExtension] = new[] { ArchiveTooLargeException.Code };
+            problem.Extensions[ProblemResponses.CodesExtension] = new[] { ArchiveTooLargeException.Code };
         }
 
         return problem;
@@ -102,6 +105,7 @@ internal sealed partial class ProblemDetailsExceptionHandler(
             ItemNotFoundException => StatusCodes.Status404NotFound,
             ItemConflictException => StatusCodes.Status409Conflict,
             ItemChangedException => StatusCodes.Status409Conflict,
+            CopyPendingException => StatusCodes.Status409Conflict,
             ShareNotFoundException => StatusCodes.Status404NotFound,
             UserAccountRejectedException => StatusCodes.Status400BadRequest,
             UserNotFoundException => StatusCodes.Status404NotFound,

@@ -1,14 +1,11 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.RateLimiting;
 
 namespace Guardou.Api.Hosting;
 
 internal static class RateLimits
 {
-    public const string Auth = "auth";
     public const string Shares = "shares";
     public const string SharePreviews = "share-previews";
 
@@ -21,13 +18,6 @@ internal static class RateLimits
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.OnRejected = AddRetryAfter;
-            options.AddPolicy(Auth, context => RateLimitPartition.GetFixedWindowLimiter(ClientOf(context), _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 10,
-                Window = Window,
-                QueueLimit = 0,
-            }));
             options.AddPolicy(Shares, context => RateLimitPartition.GetTokenBucketLimiter(ClientOf(context), _ => new TokenBucketRateLimiterOptions
             {
                 TokenLimit = 120,
@@ -45,7 +35,7 @@ internal static class RateLimits
         });
     }
 
-    private static string ClientOf(HttpContext context)
+    internal static string ClientOf(HttpContext context)
     {
         IPAddress? address = context.Connection.RemoteIpAddress;
         if (address is null)
@@ -68,15 +58,5 @@ internal static class RateLimits
         address.TryWriteBytes(prefix, out _);
         prefix[Ipv6PrefixBytes..].Clear();
         return $"{new IPAddress(prefix)}/64";
-    }
-
-    private static ValueTask AddRetryAfter(OnRejectedContext context, CancellationToken cancellationToken)
-    {
-        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan retryAfter))
-        {
-            context.HttpContext.Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
-        }
-
-        return ValueTask.CompletedTask;
     }
 }

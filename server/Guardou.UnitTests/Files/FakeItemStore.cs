@@ -123,6 +123,16 @@ internal sealed class FakeItemStore : IItemStore
         throw new NotSupportedException();
     }
 
+    public Task<IReadOnlyList<Guid>> CopyingFileIdsAsync(CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException();
+    }
+
+    public Task<bool> CompleteCopyAsync(Guid id, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException();
+    }
+
     public Task<IReadOnlyList<string>> StorageKeysAsync(string ownerId, CancellationToken cancellationToken)
     {
         throw new NotSupportedException();

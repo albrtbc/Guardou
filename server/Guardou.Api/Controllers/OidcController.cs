@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Guardou.Api.Hosting;
+using Guardou.Api.Authentication;
 using Guardou.Application.Authentication;
 using Guardou.Domain.Authentication;
 using Microsoft.AspNetCore.Authentication;
@@ -18,7 +18,7 @@ public sealed class OidcController(ExternalSignIn externalSignIn) : ControllerBa
     private const string NotConfiguredCode = "notConfigured";
     private const string HomePath = "/";
 
-    [EnableRateLimiting(RateLimits.Auth)]
+    [EnableRateLimiting(AuthenticationRateLimit.Policy)]
     [HttpGet("login")]
     public async Task<IActionResult> Login(string? returnUrl, CancellationToken cancellationToken)
     {
@@ -31,7 +31,7 @@ public sealed class OidcController(ExternalSignIn externalSignIn) : ControllerBa
         return Challenge(new AuthenticationProperties { RedirectUri = completion }, OidcSettings.Provider);
     }
 
-    [EnableRateLimiting(RateLimits.Auth)]
+    [EnableRateLimiting(AuthenticationRateLimit.Policy)]
     [HttpGet("complete")]
     public async Task<IActionResult> Complete(string? returnUrl, CancellationToken cancellationToken)
     {

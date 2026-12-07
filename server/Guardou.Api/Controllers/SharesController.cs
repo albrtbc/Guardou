@@ -96,6 +96,7 @@ public sealed class SharesController(ItemSharing sharing, SharedItems shared, Di
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status206PartialContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> DownloadSharedItem(string token, string id, CancellationToken cancellationToken)
@@ -116,6 +117,7 @@ public sealed class SharesController(ItemSharing sharing, SharedItems shared, Di
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status206PartialContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> ViewSharedItem(string token, string id, CancellationToken cancellationToken)
     {
         return this.View(await shared.OpenFileAsync(token, id, cancellationToken), FileResponses.NoStorePolicy);

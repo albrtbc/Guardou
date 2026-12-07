@@ -15,14 +15,22 @@ public sealed class ItemSharing
     private readonly ServerSettingsAdministration _server;
     private readonly TimeProvider _time;
     private readonly AuditLog _audit;
+    private readonly IItemChangeObserver _changes;
 
-    internal ItemSharing(IShareStore shares, OwnedItems items, ServerSettingsAdministration server, TimeProvider time, AuditLog audit)
+    internal ItemSharing(
+        IShareStore shares,
+        OwnedItems items,
+        ServerSettingsAdministration server,
+        TimeProvider time,
+        AuditLog audit,
+        IItemChangeObserver changes)
     {
         _shares = shares;
         _items = items;
         _server = server;
         _time = time;
         _audit = audit;
+        _changes = changes;
     }
 
     public async Task<ShareLink> GetAsync(string ownerId, string id, string requestOrigin, CancellationToken cancellationToken)
@@ -43,6 +51,7 @@ public sealed class ItemSharing
             _shares.Add(share);
             await _shares.SaveAsync(cancellationToken);
             _audit.ShareLinkCreated(share.Id, item.Id);
+            await _changes.ChangedAsync(ItemChanges.Of(item.OwnerId, item.ParentId), cancellationToken);
         }
 
         return await LinkOfAsync(share, requestOrigin, cancellationToken);
@@ -77,6 +86,7 @@ public sealed class ItemSharing
             _shares.Remove(share);
             await _shares.SaveAsync(cancellationToken);
             _audit.ShareLinkRevoked(share.Id, item.Id);
+            await _changes.ChangedAsync(ItemChanges.Of(item.OwnerId, item.ParentId), cancellationToken);
         }
     }
 

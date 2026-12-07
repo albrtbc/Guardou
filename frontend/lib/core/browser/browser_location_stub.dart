@@ -9,5 +9,5 @@ class _UnsupportedBrowserLocation implements BrowserLocation {
   void assign(Uri uri) {}
 
   @override
-  void open(Uri uri) {}
+  void openInNewTab(Uri uri) {}
 }

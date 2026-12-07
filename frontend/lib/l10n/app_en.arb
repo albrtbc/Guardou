@@ -370,6 +370,8 @@
   "queuePreviewDescription": "Make thumbnails and large previews for images, RAW photos, HEIC, PDF and video files.",
   "queueIndexTitle": "Build the search index",
   "queueIndexDescription": "Recalculates the search index and folder size.",
+  "queueCopyTitle": "Copy files",
+  "queueCopyDescription": "Writes the contents of copied files.",
   "queueAll": "All",
   "queueAllTitle": "Process all files again?",
   "queueAllMessage": "The results of this queue are deleted and made again for all files. This can take a long time.",
@@ -523,6 +525,7 @@
   "shareNoPeople": "No other user has access.",
   "shareRemoveAccess": "Remove access",
   "itemSharedByMe": "Shared by you",
+  "itemProcessing": "Copy in progress",
   "sharedWithMeEmptyTitle": "Nothing is shared with you",
   "sharedWithMeEmptyMessage": "Items that other users share with you appear here.",
   "recentEmptyTitle": "No recent items",
@@ -692,11 +695,88 @@
   "userQuotaUnlimited": "Leave empty for no limit.",
   "userQuotaInvalid": "Enter a number that is 0 or more.",
   "quotaExceeded": "Your storage quota is full.",
+  "copyPending": "The copy is not complete. Try again later.",
   "uploadQuotaExceeded": "Not enough space.",
   "uploadFileTooLarge": "File is too large.",
   "uploadStorageFull": "The server is out of space.",
   "uploadTooManyUploads": "Too many uploads at once. Try again soon.",
   "storageFull": "The server does not have enough free space.",
   "userQuotaColumn": "Quota",
-  "userQuotaNoLimit": "No limit"
+  "userQuotaNoLimit": "No limit",
+  "loginLockedOut": "Too many failed sign-ins. The account is locked for some minutes. Try again later.",
+  "rateLimited": "Too many attempts. Wait one minute, then try again.",
+  "signUpTitle": "Create an account for {applicationName}",
+  "@signUpTitle": {
+    "placeholders": {
+      "applicationName": {
+        "type": "String"
+      }
+    }
+  },
+  "signUpLink": "Create an account",
+  "signUpSignInInstead": "Sign in instead",
+  "signUpClosed": "The sign-up is closed.",
+  "signUpSetting": "Sign-up",
+  "signUpSettingDescription": "Let visitors create user accounts. This works only when the password login is enabled.",
+  "passwordRuleMet": "Done",
+  "passwordCurrent": "Current password",
+  "passwordNew": "New password",
+  "passwordCurrentWrong": "The current password is wrong.",
+  "passwordChangeTitle": "Change your password",
+  "passwordChangeRequired": "An administrator requires a new password before you continue.",
+  "passwordChangeSubmit": "Change password",
+  "passwordChanged": "The password is changed.",
+  "passwordSettings": "Password",
+  "passwordSettingsDescription": "Change the password of your account",
+  "userPasswordChangeRequired": "Require a password change at the next sign-in",
+  "userPasswordChangeWithoutPassword": "This user has no password. Set a password to require a change.",
+  "userLockedOut": "Locked after too many failed sign-ins",
+  "userUnlock": "Unlock",
+  "notifications": "Notifications",
+  "notificationsUnread": "Notifications ({count} unread)",
+  "@notificationsUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationsClear": "Clear all",
+  "notificationsEmpty": "You have no notifications.",
+  "notificationsLoadError": "The notifications did not load.",
+  "notificationUnread": "Unread",
+  "notificationOpen": "Open",
+  "notificationShareReceived": "{sender} shared “{name}” with you",
+  "@notificationShareReceived": {
+    "placeholders": {
+      "sender": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationUnknownUser": "A deleted user",
+  "notificationUnknownItem": "an item",
+  "notificationQuotaWarning": "You used 80% of your storage.",
+  "notificationUpdateAvailable": "Guardou {version} is available.",
+  "@notificationUpdateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationUnknown": "You have a new notification.",
+  "notificationSettings": "Notifications",
+  "notificationSettingsDescription": "Get notifications on this device.",
+  "browserNotifications": "Browser notifications",
+  "browserNotificationsDescription": "Show a browser notification when this tab is not visible.",
+  "browserNotificationsDenied": "The browser blocks notifications for this site. Allow them in the site settings of the browser.",
+  "browserNotificationsUnsupported": "This browser does not support notifications.",
+  "realtimeReconnecting": "The connection to the server is lost. Connecting again…",
+  "realtimeReconnected": "The connection to the server is available again.",
+  "updateCheckSetting": "Update check",
+  "updateCheckSettingDescription": "Check each day for a new release on GitHub. Admins get a notification for a new release."
 }

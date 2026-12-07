@@ -8,7 +8,9 @@ public sealed record ServerSettings(
     int UploadConcurrency = UploadPolicy.DefaultConcurrency,
     int UploadChunkSizeMb = UploadPolicy.DefaultChunkSizeMb,
     int? MaxFileSizeMb = null,
-    int MinFreeSpaceMb = StoragePolicy.DefaultMinFreeSpaceMb) : ISettings<ServerSettings>
+    int MinFreeSpaceMb = StoragePolicy.DefaultMinFreeSpaceMb,
+    bool Signup = false,
+    bool UpdateCheck = true) : ISettings<ServerSettings>
 {
     public static string Key => "server";
 

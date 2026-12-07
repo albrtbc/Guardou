@@ -27,6 +27,16 @@ These variables override the settings under **Admin → Settings**. A field that
 | `UPLOAD_CHUNK_SIZE_MB` | `64`    | The size of each upload request. 1 to 90. See [Reverse Proxy](./reverse-proxy). |
 | `MAX_FILE_SIZE_MB`     |         | The largest file a user can upload, in MB. Larger uploads are refused with `413`. Not set means no limit. 1 to 1,048,576. |
 | `MIN_FREE_SPACE_MB`    | `1024`  | The free space the server keeps, in MB. An upload or a copy that would leave less is refused with `507`. The bytes still pending in unfinished uploads of all users count as used. 0 to 1,048,576, where 0 keeps no reserve. |
+| `SIGNUP_ENABLED`       | `false` | `true` lets visitors create user accounts. See [Users](./users#sign-up). |
+| `UPDATE_CHECK_ENABLED` | `true`  | `false` stops the daily check for a new release on GitHub.               |
+
+## Authentication
+
+| Variable               | Default | Description                                                                                  |
+| ---------------------- | ------- | -------------------------------------------------------------------------------------------- |
+| `AUTH_RATE_LIMIT`      | `10`    | Requests per minute from one client address to login, token, refresh, registration, sign-up, password change and OIDC sign-in. Behind a proxy listed in `TRUSTED_PROXIES`, the address comes from `X-Forwarded-For`. IPv6 clients share one budget per /64. 1 to 1000. |
+| `LOCKOUT_MAX_ATTEMPTS` | `5`     | Failed logins that lock an account. 1 to 100.                                                |
+| `LOCKOUT_MINUTES`      | `15`    | How long a locked account stays locked. 1 to 1440.                                           |
 
 For the `OIDC_*` variables, see [Single Sign-On](./oidc).
 
