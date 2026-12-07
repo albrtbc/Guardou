@@ -54,6 +54,7 @@ public sealed class AnonymousAccessTests(TestServerFactory factory) : IClassFixt
     [InlineData("/api/users/me/preferences")]
     [InlineData("/api/uploads/content/abc")]
     [InlineData("/api/settings/server")]
+    [InlineData("/api/notifications")]
     public async Task RefusesAuthenticatedRoutesWithoutASession(string path)
     {
         HttpResponseMessage response = await factory.CreateClient().GetAsync(path, CancellationToken);

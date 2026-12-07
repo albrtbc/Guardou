@@ -37,6 +37,35 @@ public sealed class NotificationsTests : SignedInTests
     }
 
     [Fact]
+    public async Task HidesTheItemOnceTheShareIsRemoved()
+    {
+        ItemEntry docs = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
+        UserAccount bob = await Client.FindUserAsync(BobUsername);
+        using HttpClient bobClient = await SignInAsBobAsync();
+        await Client.AddRecipientAsync(docs.Id, bob.Id);
+
+        (await Client.DeleteAsync($"/api/items/{docs.Id}/recipients/{bob.Id}", CancellationToken)).EnsureSuccessStatusCode();
+        (await Client.PatchAsJsonAsync($"/api/items/{docs.Id}", new NameRequest("salaries"), CancellationToken)).EnsureSuccessStatusCode();
+
+        NotificationEntry notification = Assert.Single(await bobClient.ListNotificationsAsync());
+        Assert.Equal(NotificationKind.ShareReceived, notification.Kind);
+        Assert.Null(notification.Item);
+    }
+
+    [Fact]
+    public async Task HidesTheItemOnceItIsTrashed()
+    {
+        ItemEntry docs = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
+        UserAccount bob = await Client.FindUserAsync(BobUsername);
+        using HttpClient bobClient = await SignInAsBobAsync();
+        await Client.AddRecipientAsync(docs.Id, bob.Id);
+
+        (await Client.PostSelectionAsync("/api/items/trash", docs.Id)).EnsureSuccessStatusCode();
+
+        Assert.Null(Assert.Single(await bobClient.ListNotificationsAsync()).Item);
+    }
+
+    [Fact]
     public async Task JoiningALinkDoesNotNotify()
     {
         ItemEntry docs = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
