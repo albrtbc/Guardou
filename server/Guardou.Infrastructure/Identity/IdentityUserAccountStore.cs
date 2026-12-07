@@ -138,12 +138,30 @@ internal sealed class IdentityUserAccountStore(
             return NotFound(id);
         }
 
+        if (!user.LockoutEnabled)
+        {
+            await userManager.SetLockoutEnabledAsync(user, enabled: true);
+        }
+
+        if (await userManager.IsLockedOutAsync(user))
+        {
+            return ToResult(IdentityResult.Failed(userManager.ErrorDescriber.PasswordMismatch()));
+        }
+
         bool required = user.PasswordChangeRequired;
         user.PasswordChangeRequired = false;
         IdentityResult result = await userManager.ChangePasswordAsync(user, currentPassword, newPassword);
-        if (!result.Succeeded)
+        if (result.Succeeded)
+        {
+            await userManager.ResetAccessFailedCountAsync(user);
+        }
+        else
         {
             user.PasswordChangeRequired = required;
+            if (result.Errors.Any(error => error.Code == nameof(IdentityErrorDescriber.PasswordMismatch)))
+            {
+                await userManager.AccessFailedAsync(user);
+            }
         }
 
         return ToResult(result);

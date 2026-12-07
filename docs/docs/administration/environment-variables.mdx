@@ -35,7 +35,7 @@ These variables override the settings under **Admin → Settings**. A field that
 | Variable               | Default | Description                                                                                  |
 | ---------------------- | ------- | -------------------------------------------------------------------------------------------- |
 | `AUTH_RATE_LIMIT`      | `10`    | Requests per minute from one client address to login, token, refresh, registration, sign-up, password change and OIDC sign-in. Behind a proxy listed in `TRUSTED_PROXIES`, the address comes from `X-Forwarded-For`. IPv6 clients share one budget per /64. 1 to 1000. |
-| `LOCKOUT_MAX_ATTEMPTS` | `5`     | Failed logins that lock an account. 1 to 100.                                                |
+| `LOCKOUT_MAX_ATTEMPTS` | `5`     | Failed logins, or wrong current passwords in a password change, that lock an account. 1 to 100. |
 | `LOCKOUT_MINUTES`      | `15`    | How long a locked account stays locked. 1 to 1440.                                           |
 
 For the `OIDC_*` variables, see [Single Sign-On](./oidc).

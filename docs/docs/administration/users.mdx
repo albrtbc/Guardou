@@ -37,7 +37,7 @@ By default, only admins create users. To let visitors create `user` accounts, en
 
 - Users change their password under **Account settings → Password**.
 - **Require a password change at the next sign-in** in the user dialog makes the user set a new password before they can continue.
-- After `LOCKOUT_MAX_ATTEMPTS` failed logins (default 5), the account is locked for `LOCKOUT_MINUTES` (default 15). The user dialog shows the lock. **Unlock** ends it immediately.
+- After `LOCKOUT_MAX_ATTEMPTS` failed logins or wrong current passwords in a password change (default 5), the account is locked for `LOCKOUT_MINUTES` (default 15). The user dialog shows the lock. **Unlock** ends it immediately.
 
 ## Quotas
 

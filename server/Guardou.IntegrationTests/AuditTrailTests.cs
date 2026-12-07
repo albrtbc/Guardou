@@ -160,6 +160,21 @@ public sealed class AuditTrailTests : SignedInTests
     }
 
     [Fact]
+    public async Task LogsALockoutStartedByWrongCurrentPasswords()
+    {
+        using HttpClient bob = await SignInAsBobAsync();
+        _logs.Clear();
+
+        for (int attempt = 0; attempt < 6; attempt++)
+        {
+            await bob.PutAsJsonAsync("/api/users/me/password", new PasswordChangeRequest(WrongPassword, "Changed-pass1"), CancellationToken);
+        }
+
+        Assert.Equal([9009, 9009, 9009, 9009, 9009, 9003, 9009], AuditEvents(9003, 9009).Select(log => log.EventId.Id));
+        Assert.Equal(BobUsername, AuditEvents(9003, 9003).Single().Properties["Username"]);
+    }
+
+    [Fact]
     public async Task LogsAnUnlockWithTheActor()
     {
         string adminId = (await Client.FindUserAsync(TestServerFactory.AdminUsername)).Id;

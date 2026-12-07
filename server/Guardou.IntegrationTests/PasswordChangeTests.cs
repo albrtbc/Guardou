@@ -50,6 +50,43 @@ public sealed class PasswordChangeTests : SignedInTests
     }
 
     [Fact]
+    public async Task WrongCurrentPasswordsLockTheAccountOut()
+    {
+        HttpClient bob = await SignInAsBobAsync();
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await ChangeAsync(bob, "wrong-password", NewPassword)).StatusCode);
+        }
+
+        HttpResponseMessage change = await ChangeAsync(bob, BobPassword, NewPassword);
+        HttpResponseMessage login = await Factory.CreateClient().LoginAsync(BobUsername, BobPassword);
+        UserAccount account = await Client.FindUserAsync(BobUsername);
+
+        Assert.Equal(HttpStatusCode.BadRequest, change.StatusCode);
+        Assert.Equal(["PasswordMismatch"], await UsersApi.ReadErrorCodesAsync(change));
+        Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
+        Assert.True(account.LockedOut);
+    }
+
+    [Fact]
+    public async Task AChangeResetsTheFailedAttempts()
+    {
+        HttpClient bob = await SignInAsBobAsync();
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            await ChangeAsync(bob, "wrong-password", NewPassword);
+        }
+
+        HttpResponseMessage change = await ChangeAsync(bob, BobPassword, NewPassword);
+        HttpResponseMessage wrong = await ChangeAsync(bob, "wrong-password", BobPassword);
+        HttpResponseMessage login = await Factory.CreateClient().LoginAsync(BobUsername, NewPassword);
+
+        Assert.Equal(HttpStatusCode.NoContent, change.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+    }
+
+    [Fact]
     public async Task ChangeAppliesThePasswordPolicy()
     {
         HttpClient bob = await SignInAsBobAsync();
