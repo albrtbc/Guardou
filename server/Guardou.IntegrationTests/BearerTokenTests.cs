@@ -47,6 +47,23 @@ public sealed class BearerTokenTests : SignedInTests
     }
 
     [Fact]
+    public async Task RefreshStopsThirtyDaysAfterTheSignIn()
+    {
+        AccessTokenResponse tokens = await CreateTokenAsync(BobUsername, BobPassword);
+        Factory.Time.Advance(TimeSpan.FromDays(13));
+        AccessTokenResponse first = await ReadTokensAsync(await RefreshAsync(tokens.RefreshToken));
+        Factory.Time.Advance(TimeSpan.FromDays(13));
+        AccessTokenResponse second = await ReadTokensAsync(await RefreshAsync(first.RefreshToken));
+        HttpResponseMessage me = await BearerClient(second.AccessToken).GetAsync("/api/auth/me", CancellationToken);
+
+        Factory.Time.Advance(TimeSpan.FromDays(5));
+        HttpResponseMessage refused = await RefreshAsync(second.RefreshToken);
+
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+    }
+
+    [Fact]
     public async Task RefreshRefusesAnInvalidToken()
     {
         HttpResponseMessage response = await RefreshAsync("not-a-token");

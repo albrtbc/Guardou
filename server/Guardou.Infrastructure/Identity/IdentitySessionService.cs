@@ -75,9 +75,11 @@ internal sealed class IdentitySessionService(
         }
 
         signInManager.AuthenticationScheme = type == SessionType.Token ? IdentityConstants.BearerScheme : IdentityConstants.ApplicationScheme;
+        DateTimeOffset now = time.GetUtcNow();
         AuthenticationProperties properties = new() { IsPersistent = persistent };
-        SessionCookie.StampAuthTime(properties, time.GetUtcNow());
-        await signInManager.SignInWithClaimsAsync(user, properties, [new Claim("amr", "pwd")]);
+        SessionCookie.StampAuthTime(properties, now);
+        Claim[] claims = type == SessionType.Token ? [new Claim("amr", "pwd"), SessionCookie.AuthTimeClaim(now)] : [new Claim("amr", "pwd")];
+        await signInManager.SignInWithClaimsAsync(user, properties, claims);
         audit.SignInSucceeded(user.Id, username);
         return PasswordLoginStatus.SignedIn;
     }
@@ -95,7 +97,13 @@ internal sealed class IdentitySessionService(
     public async Task<bool> RefreshTokenAsync(string refreshToken)
     {
         AuthenticationTicket? ticket = bearerOptions.Get(IdentityConstants.BearerScheme).RefreshTokenProtector.Unprotect(refreshToken);
-        if (ticket?.Properties.ExpiresUtc is not { } expires || time.GetUtcNow() >= expires)
+        DateTimeOffset now = time.GetUtcNow();
+        if (ticket?.Properties.ExpiresUtc is not { } expires || now >= expires)
+        {
+            return false;
+        }
+
+        if (SessionCookie.AuthTimeOf(ticket.Principal) is not { } authTime || !SessionCookie.IsWithinMaxAge(authTime, now))
         {
             return false;
         }
@@ -107,6 +115,7 @@ internal sealed class IdentitySessionService(
         }
 
         ClaimsPrincipal principal = await signInManager.CreateUserPrincipalAsync(user);
+        ((ClaimsIdentity)principal.Identity!).AddClaim(SessionCookie.AuthTimeClaim(authTime));
         await Context.SignInAsync(IdentityConstants.BearerScheme, principal);
         return true;
     }

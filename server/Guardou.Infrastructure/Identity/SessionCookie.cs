@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using Guardou.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -9,6 +10,8 @@ namespace Guardou.Infrastructure.Identity;
 
 internal static class SessionCookie
 {
+    public const string AuthTimeClaimType = "guardou:auth_time";
+
     private const string AuthTimeKey = "auth_time";
 
     private static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
@@ -31,6 +34,23 @@ internal static class SessionCookie
     public static void StampAuthTime(AuthenticationProperties properties, DateTimeOffset now)
     {
         properties.Items[AuthTimeKey] = now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+    }
+
+    public static Claim AuthTimeClaim(DateTimeOffset authTime)
+    {
+        return new Claim(AuthTimeClaimType, authTime.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64);
+    }
+
+    public static DateTimeOffset? AuthTimeOf(ClaimsPrincipal principal)
+    {
+        return long.TryParse(principal.FindFirstValue(AuthTimeClaimType), NumberStyles.None, CultureInfo.InvariantCulture, out long seconds)
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+            : null;
+    }
+
+    public static bool IsWithinMaxAge(DateTimeOffset authTime, DateTimeOffset now)
+    {
+        return now - authTime <= MaxAge;
     }
 
     // A session without a readable auth_time (issued before the cap existed) is refused, so the cap cannot be skipped.
