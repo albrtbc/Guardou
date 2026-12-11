@@ -48,6 +48,7 @@ The fork adds no database migrations of its own. Each fork release `X.Y.Z-fork.N
 - **Copies finish in the background.** A copied file shows as processing until its bytes are written, and its download, view and zip answer `409` meanwhile. Copies that a stop interrupted start again on the next start.
 - **The update check is off.** Upstream checks GitHub every day for a new release. The fork doesn't, unless you set `UPDATE_CHECK_ENABLED=true`; it then checks the fork's releases.
 - **Sign-up stays closed while OIDC is configured**, even with `SIGNUP_ENABLED=true`. See [Users](./users#sign-up).
+- **Spaces are audited.** Creating or deleting a space and adding or removing a member write the audit events 9060 to 9063. Removing a member also cancels their unfinished uploads into the space.
 - **Realtime updates check the origin.** A browser connection to `/api/events` from another site is refused. An open connection closes when its session expires, and within a minute after a password change. Behind a proxy that rewrites the `Host` header, set `EXTERNAL_URL`. See [Reverse Proxy](./reverse-proxy.mdx).
 
 ## Changes to the Compose example
