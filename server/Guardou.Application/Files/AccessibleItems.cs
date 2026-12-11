@@ -1,9 +1,15 @@
 using Guardou.Application.Shares;
+using Guardou.Application.Spaces;
 using Guardou.Domain.Files;
 
 namespace Guardou.Application.Files;
 
-internal sealed class AccessibleItems(IItemStore store, OwnedItems owned, WritableItems writable, IDirectShareStore shares)
+internal sealed class AccessibleItems(
+    IItemStore store,
+    OwnedItems owned,
+    WritableItems writable,
+    IDirectShareStore shares,
+    ISpaceStore spaces)
 {
     public async Task<ItemAccess> FindActiveAsync(string userId, string reference, CancellationToken cancellationToken)
     {
@@ -31,7 +37,12 @@ internal sealed class AccessibleItems(IItemStore store, OwnedItems owned, Writab
     private async Task<ItemAccess?> TryFindSharedAsync(string userId, Guid id, CancellationToken cancellationToken)
     {
         Item? item = await store.FindAnyAsync(id, cancellationToken);
-        ItemPath? path = item is null ? null : await owned.TryFindActiveAsync(item.OwnerId, id, cancellationToken);
+        if (item is null || await spaces.FindAsync(item.OwnerId, cancellationToken) is not null)
+        {
+            return null;
+        }
+
+        ItemPath? path = await owned.TryFindActiveAsync(item.OwnerId, id, cancellationToken);
         if (path is null)
         {
             return null;

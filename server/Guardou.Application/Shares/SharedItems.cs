@@ -1,6 +1,7 @@
 using Guardou.Application.Audit;
 using Guardou.Application.Files;
 using Guardou.Application.Previews;
+using Guardou.Application.Spaces;
 using Guardou.Application.Users;
 using Guardou.Domain.Files;
 using Guardou.Domain.Previews;
@@ -19,6 +20,7 @@ public sealed class SharedItems
     private readonly ItemPreviews _previews;
     private readonly IProfilePictureStore _pictures;
     private readonly AuditLog _audit;
+    private readonly ISpaceStore _spaces;
     private readonly TimeProvider _time;
 
     internal SharedItems(
@@ -31,6 +33,7 @@ public sealed class SharedItems
         ItemPreviews previews,
         IProfilePictureStore pictures,
         AuditLog audit,
+        ISpaceStore spaces,
         TimeProvider time)
     {
         _shares = shares;
@@ -42,6 +45,7 @@ public sealed class SharedItems
         _previews = previews;
         _pictures = pictures;
         _audit = audit;
+        _spaces = spaces;
         _time = time;
     }
 
@@ -131,6 +135,11 @@ public sealed class SharedItems
         }
 
         Item item = await _store.FindAnyAsync(share.ItemId, cancellationToken) ?? throw NotFound();
+        if (await _spaces.FindAsync(item.OwnerId, cancellationToken) is not null)
+        {
+            throw NotFound();
+        }
+
         ItemPath? path = await _items.TryFindActiveAsync(item.OwnerId, item.Id, cancellationToken);
         return (share, path?.Item ?? throw NotFound());
     }

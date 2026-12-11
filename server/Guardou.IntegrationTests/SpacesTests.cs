@@ -3,10 +3,15 @@ using System.Net.Http.Json;
 using Guardou.Api.Models;
 using Guardou.Application.Files;
 using Guardou.Application.Quotas;
+using Guardou.Application.Shares;
 using Guardou.Application.Spaces;
 using Guardou.Application.Uploads;
 using Guardou.Application.Users;
+using Guardou.Domain.Files;
+using Guardou.Domain.Shares;
+using Guardou.Infrastructure.Persistence;
 using Guardou.Infrastructure.Storage;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Guardou.IntegrationTests;
@@ -298,10 +303,51 @@ public sealed class SpacesTests : SignedInTests
         Assert.Equal(HttpStatusCode.NotFound, (await bob.GetUploadInfoAsync(upload.Id)).StatusCode);
     }
 
+    [Fact]
+    public async Task ShareLinksAndDirectSharesNeverReachAFileInASpace()
+    {
+        SpaceEntry space = await Client.CreateSpaceEntryAsync("Family");
+        ItemEntry inSpace = await Client.UploadEntryAsync(space.Root.Id, "a.txt", "a");
+        ItemEntry own = await Client.UploadEntryAsync(ItemsApi.Root, "b.txt", "b");
+        HttpResponseMessage created = await Client.PutAsync($"/api/items/{own.Id}/share", null, CancellationToken);
+        ShareLink link = await created.Content.ReadFromJsonAsync<ShareLink>(HttpClientExtensions.JsonOptions, CancellationToken)
+            ?? throw new InvalidOperationException("The share link is missing.");
+        string token = link.Url[(link.Url.LastIndexOf('/') + 1)..];
+        (await Client.PutAsync($"/api/items/{own.Id}/recipients/{(await Client.FindUserAsync(BobUsername)).Id}", null, CancellationToken)).EnsureSuccessStatusCode();
+        using HttpClient anonymous = Factory.CreateClient();
+        using HttpClient bob = await SignInAsBobAsync();
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync($"/api/shares/{token}", CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bob.GetAsync($"/api/items/{own.Id}", CancellationToken)).StatusCode);
+        Assert.Equal([own.Id], (await SharedWithAsync(bob)).Select(entry => entry.Id));
+
+        Assert.True(ItemId.TryParse(inSpace.Id, out Guid target));
+        await using (AsyncServiceScope scope = Factory.Services.CreateAsyncScope())
+        {
+            AppDbContext context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Share share = await context.Set<Share>().SingleAsync(CancellationToken);
+            DirectShare direct = await context.Set<DirectShare>().SingleAsync(CancellationToken);
+            context.Entry(share).Property(row => row.ItemId).CurrentValue = target;
+            context.Entry(direct).Property(row => row.ItemId).CurrentValue = target;
+            await context.SaveChangesAsync(CancellationToken);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/shares/{token}", CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/shares/{token}/items/{inSpace.Id}/download", CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync($"/api/items/{inSpace.Id}", CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync($"/api/items/{inSpace.Id}/download", CancellationToken)).StatusCode);
+        Assert.Empty(await SharedWithAsync(bob));
+    }
+
     private async Task<SpaceEntry> CreateSharedSpaceAsync()
     {
         SpaceEntry space = await Client.CreateSpaceEntryAsync("Family");
         return await SpacesApi.ReadSpaceAsync(await Client.AddMemberAsync(space.Id, (await Client.FindUserAsync(BobUsername)).Id));
+    }
+
+    private static async Task<IReadOnlyList<ItemEntry>> SharedWithAsync(HttpClient client)
+    {
+        return await client.GetFromJsonAsync<IReadOnlyList<ItemEntry>>("/api/items/shared", HttpClientExtensions.JsonOptions, CancellationToken)
+            ?? throw new InvalidOperationException("The shared items are missing.");
     }
 
     private static async Task<StorageUsage> UsageAsync(HttpClient client)

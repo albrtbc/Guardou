@@ -2,6 +2,7 @@ using Guardou.Application.Audit;
 using Guardou.Application.Files;
 using Guardou.Application.Notifications;
 using Guardou.Application.Realtime;
+using Guardou.Application.Spaces;
 using Guardou.Application.Users;
 using Guardou.Domain.Files;
 using Guardou.Domain.Shares;
@@ -21,6 +22,7 @@ public sealed class DirectSharing
     private readonly NotificationCenter _notifications;
     private readonly IRealtimeEvents _events;
     private readonly IItemChangeObserver _changes;
+    private readonly ISpaceStore _spaces;
 
     internal DirectSharing(
         IDirectShareStore shares,
@@ -33,7 +35,8 @@ public sealed class DirectSharing
         AuditLog audit,
         NotificationCenter notifications,
         IRealtimeEvents events,
-        IItemChangeObserver changes)
+        IItemChangeObserver changes,
+        ISpaceStore spaces)
     {
         _shares = shares;
         _store = store;
@@ -46,6 +49,7 @@ public sealed class DirectSharing
         _notifications = notifications;
         _events = events;
         _changes = changes;
+        _spaces = spaces;
     }
 
     public async Task<IReadOnlyList<UserSummary>> ListRecipientsAsync(string ownerId, string id, CancellationToken cancellationToken)
@@ -109,6 +113,7 @@ public sealed class DirectSharing
         foreach (DirectShare share in await _shares.OfUserAsync(userId, cancellationToken))
         {
             if (await _store.FindAnyAsync(share.ItemId, cancellationToken) is { } item
+                && await _spaces.FindAsync(item.OwnerId, cancellationToken) is null
                 && await _items.TryFindActiveAsync(item.OwnerId, item.Id, cancellationToken) is not null)
             {
                 items.Add(item);
