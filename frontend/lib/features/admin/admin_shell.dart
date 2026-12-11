@@ -4,6 +4,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import '../../app/router/routes.dart';
 import '../../app/theme/app_tokens.dart';
+import '../../core/widgets/navigation_list.dart';
 import '../../core/layout/window_size_class.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../shell/adaptive_shell.dart';
@@ -89,11 +90,8 @@ class AdminNavigation extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final spacing = AppTokens.of(context).spacing;
 
-    return NavigationDrawer(
-      selectedIndex: selected?.index,
-      onDestinationSelected: (index) => onSelected(AdminSection.values[index]),
-      backgroundColor: inline ? Colors.transparent : null,
-      elevation: inline ? 0 : null,
+    return NavigationList(
+      inline: inline,
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(spacing * 0.75, spacing / 2, spacing * 0.75, spacing / 2),
@@ -107,10 +105,12 @@ class AdminNavigation extends StatelessWidget {
           ),
         ),
         for (final section in AdminSection.values)
-          NavigationDrawerDestination(
+          NavigationTile(
             icon: Icon(section.icon),
             selectedIcon: Icon(section.selectedIcon),
-            label: Text(section.label(l10n)),
+            label: section.label(l10n),
+            selected: section == selected,
+            onTap: () => onSelected(section),
           ),
       ],
     );

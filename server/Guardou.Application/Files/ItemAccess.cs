@@ -8,7 +8,7 @@ internal sealed record ItemAccess(ItemPath Path, Guid? ShareRootId, string? View
 
     public IReadOnlyList<Breadcrumb> Breadcrumbs => VisibleAncestors().Select(ItemEntryFactory.Breadcrumb).ToList();
 
-    public static ItemAccess Owned(ItemPath path, string viewerId)
+    public static ItemAccess Writable(ItemPath path, string viewerId)
     {
         return new ItemAccess(path, ShareRootId: null, viewerId);
     }

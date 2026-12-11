@@ -7,6 +7,7 @@ using Guardou.Api.Realtime;
 using Guardou.Application.Files;
 using Guardou.Application.Notifications;
 using Guardou.Application.Users;
+using Guardou.Application.Spaces;
 using Guardou.Domain.Notifications;
 using Guardou.Domain.Settings;
 using Microsoft.AspNetCore.Authentication.BearerToken;
@@ -119,6 +120,22 @@ public sealed class RealtimeTests : SignedInTests
         await shares.Task.WaitAsync(EventTimeout, CancellationToken);
         Assert.Equal(NotificationKind.ShareReceived, received.Kind);
         Assert.Equal(file.Id, received.Item?.Id);
+    }
+
+    [Fact]
+    public async Task ASpaceSendsChangesToTheMembers()
+    {
+        SpaceEntry space = await Client.CreateSpaceEntryAsync("Family");
+        await using HubConnection bob = await ConnectAsync(BobUsername, BobPassword);
+        TaskCompletionSource spaces = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        bob.On(nameof(IEventsClient.SpacesChanged), spaces.SetResult);
+
+        await Client.AddMemberAsync(space.Id, (await Client.FindUserAsync(BobUsername)).Id);
+        await spaces.Task.WaitAsync(EventTimeout, CancellationToken);
+        Task<ItemsChangedEvent> changed = NextAsync<ItemsChangedEvent>(bob, nameof(IEventsClient.ItemsChanged));
+        await Client.UploadEntryAsync(space.Root.Id, "a.txt", "a");
+
+        Assert.Contains(space.Root.Id, (await changed).FolderIds);
     }
 
     private async Task<HttpResponseMessage> NegotiateAsync(string origin)

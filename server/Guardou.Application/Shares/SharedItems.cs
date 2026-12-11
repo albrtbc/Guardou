@@ -98,7 +98,7 @@ public sealed class SharedItems
     {
         SharedAccess shared = await FindAsync(token, id, cancellationToken);
         _audit.SharedItemAccessed(shared.ShareId, shared.Access.Item.Id, ShareAccessKind.CreatorPicture);
-        return _pictures.TryOpen(shared.Access.Item.CreatedBy);
+        return shared.Access.Item.CreatedBy is { } creatorId ? _pictures.TryOpen(creatorId) : null;
     }
 
     private static ShareNotFoundException NotFound()

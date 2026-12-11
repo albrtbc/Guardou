@@ -13,6 +13,7 @@ import 'package:guardou/app/router/app_router.dart';
 import 'package:guardou/features/files/details_panel.dart';
 import 'package:guardou/features/files/item_action.dart';
 import 'package:guardou/features/files/item_interactions.dart';
+import 'package:guardou/core/widgets/navigation_list.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/test_app.dart';
@@ -90,7 +91,7 @@ void main() {
     await pumpFolder(tester, '/files');
 
     expect(find.text('My files'), findsOneWidget);
-    expect(find.widgetWithText(NavigationDrawer, 'docs'), findsNothing);
+    expect(find.widgetWithText(NavigationList, 'docs'), findsNothing);
     expect(find.text('readme.md'), findsOneWidget);
     expect(find.text('1 MB used · 3 MB free'), findsOneWidget);
   });

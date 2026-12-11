@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/generated/models/current_user.dart';
@@ -181,10 +182,17 @@ class _FileCard extends ConsumerWidget {
     if (entry.opened != null && user != null) {
       return UserAvatar(userId: user.id, name: user.displayName, hasPicture: user.hasPicture, radius: _avatarRadius);
     }
+    final creator = entry.creator;
+    if (creator == null) {
+      return const CircleAvatar(
+        radius: _avatarRadius,
+        child: Icon(FluentIcons.person_24_regular, size: _avatarRadius),
+      );
+    }
     return UserAvatar(
-      userId: entry.creator.id,
-      name: entry.creator.displayName,
-      hasPicture: entry.creator.hasPicture,
+      userId: creator.id,
+      name: creator.displayName,
+      hasPicture: creator.hasPicture,
       pictureUri: interactions.source.creatorPictureUri(entry.id),
       radius: _avatarRadius,
     );
@@ -196,10 +204,11 @@ class _FileCard extends ConsumerWidget {
       return l10n.fileOpenedByYou(_cardDate(l10n, opened));
     }
     final date = _cardDate(l10n, entry.created);
-    final creator = entry.creator;
-    return creator.id != null && creator.id == user?.id
-        ? l10n.fileCreatedByYou(date)
-        : l10n.fileCreatedBy(creator.displayName, date);
+    return switch (entry.creator) {
+      null => l10n.fileCreatedByDeletedUser(date),
+      final creator when creator.id != null && creator.id == user?.id => l10n.fileCreatedByYou(date),
+      final creator => l10n.fileCreatedBy(creator.displayName, date),
+    };
   }
 
   @override
@@ -208,7 +217,7 @@ class _FileCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final spacing = AppTokens.of(context).spacing;
     final user = ref.watch(sessionControllerProvider).value;
-    final placeholder = Center(child: ItemTypeIcon(entry.type, size: _placeholderIconSize));
+    final placeholder = Center(child: ItemIcon(entry, size: _placeholderIconSize));
 
     return SelectableItem(
       entry: entry,

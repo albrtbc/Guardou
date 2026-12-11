@@ -42,6 +42,7 @@ class ItemBrowser extends ConsumerStatefulWidget {
     this.focusedItemId,
     this.menuActions = ItemAction.values,
     this.toolbarActions = defaultToolbarActions,
+    this.showActions,
   });
 
   static const defaultToolbarActions = [
@@ -68,6 +69,7 @@ class ItemBrowser extends ConsumerStatefulWidget {
   final String? focusedItemId;
   final List<ItemAction> menuActions;
   final List<ItemAction> toolbarActions;
+  final Future<void> Function(BuildContext context, List<ItemEntry> targets, Offset position)? showActions;
 
   @override
   ConsumerState<ItemBrowser> createState() => _ItemBrowserState();
@@ -114,6 +116,9 @@ class _ItemBrowserState extends ConsumerState<ItemBrowser> {
   }
 
   Future<void> _showActions(List<ItemEntry> targets, Offset position) async {
+    if (widget.showActions case final show?) {
+      return show(context, targets, position);
+    }
     final action = await showItemActions(context, entries: targets, position: position, actions: widget.menuActions);
     if (action != null && mounted) {
       await FileActions(context).perform(action, targets);

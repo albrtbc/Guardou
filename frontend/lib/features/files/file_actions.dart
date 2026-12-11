@@ -122,6 +122,7 @@ class FileActions {
       confirmLabel: copy ? _l10n.copyHere : _l10n.moveHere,
       startFolderId: entries.first.parentId ?? Routes.rootFolderId,
       excludedIds: {for (final entry in entries) entry.id},
+      otherLocations: copy,
     );
     if (destination != null) {
       await _transferTo(entries, destination, copy: copy);
@@ -180,7 +181,7 @@ class FileActions {
     }
   }
 
-  Future<void> emptyTrash() async {
+  Future<void> emptyTrash({String? spaceId}) async {
     final confirmed = await showConfirmDialog(
       _context,
       title: _l10n.emptyTrashTitle,
@@ -188,7 +189,7 @@ class FileActions {
       confirmLabel: _l10n.emptyTrash,
     );
     if (confirmed) {
-      await _guard(_trash.empty, done: _l10n.trashEmptied);
+      await _guard(() => _trash.empty(spaceId: spaceId), done: _l10n.trashEmptied);
     }
   }
 

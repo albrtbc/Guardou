@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.13.0](https://github.com/GuardouApp/Guardou/compare/v0.12.0...v0.13.0) (2026-12-11)
+
+
+### Features
+
+* copy files as a background task ([#73](https://github.com/GuardouApp/Guardou/issues/73)) ([90d97b9](https://github.com/GuardouApp/Guardou/commit/90d97b9d1b54291053b77139fabaf1360b1942b3))
+* realtime updates and notifications ([#76](https://github.com/GuardouApp/Guardou/issues/76)) ([217c819](https://github.com/GuardouApp/Guardou/commit/217c819fe5891c33f5337320bc85990411c6fe8e))
+* spaces ([#79](https://github.com/GuardouApp/Guardou/issues/79)) ([79dde23](https://github.com/GuardouApp/Guardou/commit/79dde23688650a89334739ead5a8025e1b90e56f))
+* stronger authentication ([#75](https://github.com/GuardouApp/Guardou/issues/75)) ([75c5e3e](https://github.com/GuardouApp/Guardou/commit/75c5e3eef0f30a222df54a358d87a4542589bae4))
+
+
+### Bug Fixes
+
+* free each upload chunk once it is sent ([#78](https://github.com/GuardouApp/Guardou/issues/78)) ([d1962f2](https://github.com/GuardouApp/Guardou/commit/d1962f231bd6473586c38d0b17886b87f7e61bb3))
+* update .NET packages and images for security advisories ([#80](https://github.com/GuardouApp/Guardou/issues/80)) ([26caeae](https://github.com/GuardouApp/Guardou/commit/26caeaee942aae7f9f9ee186626e75094c509a4b))
+* upload queue order ([47fba30](https://github.com/GuardouApp/Guardou/commit/47fba3050d35b1120b46ebe365ab522945112cf3))
+
 ## [0.12.0](https://github.com/GuardouApp/Guardou/compare/v0.11.0...v0.12.0) (2026-11-12)
 
 

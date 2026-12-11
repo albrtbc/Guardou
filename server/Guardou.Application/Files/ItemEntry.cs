@@ -1,3 +1,4 @@
+using Guardou.Application.Spaces;
 using Guardou.Domain.Files;
 
 namespace Guardou.Application.Files;
@@ -15,7 +16,8 @@ public sealed record ItemEntry(
     DateTimeOffset? Opened,
     bool Starred,
     bool SharedByMe,
-    ItemCreator Creator,
+    ItemCreator? Creator,
     bool HasPreview,
     bool Processing,
-    ItemPermissions Permissions);
+    ItemPermissions Permissions,
+    SpaceSummary? Space);

@@ -30,7 +30,6 @@ namespace Guardou.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("CreatedBy")
-                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Kind")
@@ -53,9 +52,6 @@ namespace Guardou.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<long>("Size")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("Starred")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("StorageKey")
@@ -83,8 +79,6 @@ namespace Guardou.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedBy", "Kind");
 
-                    b.HasIndex("OwnerId", "Starred");
-
                     b.HasIndex("OwnerId", "Trashed");
 
                     b.HasIndex("ParentId", "Name")
@@ -110,6 +104,24 @@ namespace Guardou.Infrastructure.Persistence.Migrations
                     b.HasIndex("ItemId");
 
                     b.ToTable("ItemOpens", (string)null);
+                });
+
+            modelBuilder.Entity("Guardou.Domain.Files.ItemStar", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Starred")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "ItemId");
+
+                    b.HasIndex("ItemId");
+
+                    b.ToTable("ItemStars", (string)null);
                 });
 
             modelBuilder.Entity("Guardou.Domain.Files.Upload", b =>
@@ -249,6 +261,58 @@ namespace Guardou.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Shares", (string)null);
+                });
+
+            modelBuilder.Entity("Guardou.Domain.Spaces.Space", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Created")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("Spaces", (string)null);
+                });
+
+            modelBuilder.Entity("Guardou.Domain.Spaces.SpaceMember", b =>
+                {
+                    b.Property<string>("SpaceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Added")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SpaceId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("SpaceMembers", (string)null);
                 });
 
             modelBuilder.Entity("Guardou.Domain.Tasks.QueuedTask", b =>
@@ -543,14 +607,7 @@ namespace Guardou.Infrastructure.Persistence.Migrations
                     b.HasOne("Guardou.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("Guardou.Infrastructure.Identity.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("OwnerId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Guardou.Domain.Files.Item", null)
                         .WithMany()
@@ -559,6 +616,21 @@ namespace Guardou.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Guardou.Domain.Files.ItemOpen", b =>
+                {
+                    b.HasOne("Guardou.Domain.Files.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Guardou.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Guardou.Domain.Files.ItemStar", b =>
                 {
                     b.HasOne("Guardou.Domain.Files.Item", null)
                         .WithMany()
@@ -631,6 +703,30 @@ namespace Guardou.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Guardou.Domain.Spaces.Space", b =>
+                {
+                    b.HasOne("Guardou.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Guardou.Domain.Spaces.SpaceMember", b =>
+                {
+                    b.HasOne("Guardou.Domain.Spaces.Space", null)
+                        .WithMany("Members")
+                        .HasForeignKey("SpaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Guardou.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Guardou.Domain.Tasks.QueuedTask", b =>
                 {
                     b.HasOne("Guardou.Domain.Files.Item", null)
@@ -689,6 +785,11 @@ namespace Guardou.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Guardou.Domain.Spaces.Space", b =>
+                {
+                    b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
         }

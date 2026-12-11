@@ -778,5 +778,83 @@
   "realtimeReconnecting": "The connection to the server is lost. Connecting again…",
   "realtimeReconnected": "The connection to the server is available again.",
   "updateCheckSetting": "Update check",
-  "updateCheckSettingDescription": "Check each day for a new release on GitHub. Admins get a notification for a new release."
+  "updateCheckSettingDescription": "Check each day for a new release on GitHub. Admins get a notification for a new release.",
+  "navigationSpaces": "Spaces",
+  "newSpace": "New space",
+  "editSpace": "Edit space",
+  "spaceName": "Name",
+  "spaceNameInvalid": "Enter a name with 1 to 100 characters.",
+  "spaceIcon": "Icon",
+  "spaceCreated": "Space {name} created",
+  "@spaceCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceSaved": "Space saved",
+  "spaceDeleted": "Space deleted",
+  "spaceLeft": "You left the space",
+  "spaceMembers": "Members",
+  "spaceOwner": "Owner",
+  "spaceAddMembers": "Add members",
+  "spaceRemoveMember": "Remove from the space",
+  "spaceTrashTitle": "Trash of {name}",
+  "@spaceTrashTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteSpace": "Delete space",
+  "deleteSpaceTitle": "Delete {name}?",
+  "@deleteSpaceTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteSpaceMessage": "All files of the space are deleted forever. You cannot undo this.",
+  "leaveSpace": "Leave space",
+  "leaveSpaceTitle": "Leave {name}?",
+  "@leaveSpaceTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "leaveSpaceMessage": "You lose access to the files of the space.",
+  "spacesEmptyTitle": "No spaces",
+  "spacesEmptyMessage": "Create a space to keep files together with other users.",
+  "spacesLoadErrorTitle": "Could not load the spaces",
+  "locations": "Locations",
+  "fileCreatedByDeletedUser": "Deleted user created · {date}",
+  "@fileCreatedByDeletedUser": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceColor": "Color",
+  "spaceSettings": "Space settings",
+  "manageSpace": "Manage space",
+  "expand": "Expand",
+  "collapse": "Collapse",
+  "spaceTrashes": "Also in the trash of your spaces",
+  "spaceTrashCount": "{name} · {count}",
+  "@spaceTrashCount": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

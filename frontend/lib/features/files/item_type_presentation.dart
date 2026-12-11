@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
+import '../../api/generated/models/item_entry.dart';
 import '../../api/generated/models/item_type.dart';
 import '../../app/theme/item_type_colors.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../spaces/space_icons.dart';
 
 IconData itemTypeIcon(ItemType type) => switch (type) {
   ItemType.folder => FluentIcons.folder_24_regular,
@@ -42,4 +44,17 @@ class ItemTypeIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Icon(itemTypeIcon(type), size: size, color: ItemTypeColors.on(context).of(type));
+}
+
+class ItemIcon extends StatelessWidget {
+  const ItemIcon(this.entry, {super.key, this.size});
+
+  final ItemEntry entry;
+  final double? size;
+
+  @override
+  Widget build(BuildContext context) => switch (entry.space) {
+    final space? => SpaceIcon(icon: space.icon, color: space.color, size: size),
+    null => ItemTypeIcon(entry.type, size: size),
+  };
 }

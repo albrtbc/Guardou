@@ -12,7 +12,7 @@ public sealed class UploadCompleter
     private readonly OwnedUploads _owned;
     private readonly IItemStore _store;
     private readonly IBlobStore _blobs;
-    private readonly OwnedItems _items;
+    private readonly WritableItems _items;
     private readonly ItemPlacement _placement;
     private readonly ItemMoveLocks _moveLocks;
     private readonly ItemEntryFactory _entries;
@@ -25,7 +25,7 @@ public sealed class UploadCompleter
         OwnedUploads owned,
         IItemStore store,
         IBlobStore blobs,
-        OwnedItems items,
+        WritableItems items,
         ItemPlacement placement,
         ItemMoveLocks moveLocks,
         ItemEntryFactory entries,
@@ -45,15 +45,15 @@ public sealed class UploadCompleter
         _time = time;
     }
 
-    public async Task<ItemEntry?> CompleteAsync(string ownerId, string id, ConflictPolicy conflict, CancellationToken cancellationToken)
+    public async Task<ItemEntry?> CompleteAsync(string userId, string id, ConflictPolicy conflict, CancellationToken cancellationToken)
     {
-        Upload upload = await _owned.FindAsync(ownerId, id, cancellationToken);
+        Upload upload = await _owned.FindAsync(userId, id, cancellationToken);
         if (!await _content.IsCompleteAsync(upload.Id, cancellationToken))
         {
             throw new InvalidItemRequestException("The upload is not complete.");
         }
 
-        Item folder = await EnsureFoldersWithinDepthAsync(ownerId, upload, cancellationToken);
+        Item folder = await EnsureFoldersWithinDepthAsync(userId, upload, cancellationToken);
         string? placedName = await _placement.ResolveNameAsync(folder, upload.Name, conflict, null, cancellationToken);
         Item? item = placedName is null ? null : await StoreAsync(folder, upload, placedName, cancellationToken);
         await ForgetAsync(upload, cancellationToken);
@@ -63,23 +63,23 @@ public sealed class UploadCompleter
         }
 
         await _previews.EnqueueAsync([item], TaskPriority.Normal, cancellationToken);
-        return await _entries.CreateAsync(item, ownerId, cancellationToken);
+        return await _entries.CreateAsync(item, userId, cancellationToken);
     }
 
-    private async Task<Item> EnsureFoldersWithinDepthAsync(string ownerId, Upload upload, CancellationToken cancellationToken)
+    private async Task<Item> EnsureFoldersWithinDepthAsync(string userId, Upload upload, CancellationToken cancellationToken)
     {
-        SemaphoreSlim ownerLock = _moveLocks.For(ownerId);
-        await ownerLock.WaitAsync(cancellationToken);
+        SemaphoreSlim treeLock = await _moveLocks.ForTreeAsync(_store, userId, upload.FolderId, cancellationToken);
+        await treeLock.WaitAsync(cancellationToken);
         try
         {
-            ItemPath target = await _items.TryFindActiveAsync(ownerId, upload.FolderId, cancellationToken)
+            ItemPath target = await _items.TryFindActiveAsync(userId, upload.FolderId, cancellationToken)
                 ?? throw OwnedItems.NotFound(ItemId.Format(upload.FolderId));
             FolderDepth.EnsureWithin(target.Ancestors.Count + upload.Destination.FolderNames.Count);
             return await EnsureFoldersAsync(target.Item, upload, cancellationToken);
         }
         finally
         {
-            ownerLock.Release();
+            treeLock.Release();
         }
     }
 

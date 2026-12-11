@@ -9,6 +9,7 @@ import '../files/file_views.dart';
 import '../notifications/notifications_controller.dart';
 import '../preferences/preferences_controller.dart';
 import '../shares/shared_with_me.dart';
+import '../spaces/spaces_controller.dart';
 import '../users/users_controller.dart';
 import 'item_changes.dart';
 
@@ -54,6 +55,9 @@ class RealtimeController extends Notifier<RealtimeStatus> {
         _refreshLists();
       case SharesChanged():
         ref.invalidate(sharedWithMeProvider);
+      case SpacesChanged():
+        ref.invalidate(spacesProvider);
+        refreshFileViews(ref.invalidate);
       case NotificationReceived(:final notification):
         ref.read(notificationsControllerProvider.notifier).receive(notification);
     }
@@ -67,6 +71,7 @@ class RealtimeController extends Notifier<RealtimeStatus> {
 
   void _refreshAll() {
     refreshFileViews(ref.invalidate);
+    ref.invalidate(spacesProvider);
     unawaited(ref.read(sessionControllerProvider.notifier).refresh());
     ref
       ..invalidate(preferencesControllerProvider)

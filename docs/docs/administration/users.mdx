@@ -14,7 +14,7 @@ Manage users under **Admin → Users**.
 | `user`  | All file operations in the own files.             |
 | `admin` | Same as `user`, plus the admin panel.             |
 
-Each user sees only the own files and the files that other users share with them.
+Each user sees only the own files, the files of their [spaces](../usage/spaces) and the files that other users share with them. Admins have no special access to spaces.
 
 The first account that you create is an `admin`. Users from [single sign-on](./oidc) get the `user` type.
 
@@ -25,7 +25,7 @@ The first account that you create is an `admin`. Users from [single sign-on](./o
 
 :::danger
 
-Delete user removes the user and all files of the user. You cannot undo this action.
+Delete user removes the user, all files of the user and the spaces that the user owns. You cannot undo this action.
 
 :::
 
@@ -41,4 +41,4 @@ By default, only admins create users. To let visitors create `user` accounts, en
 
 ## Quotas
 
-Set **Quota (GB)** in the user dialog. Leave it empty for no limit.
+Set **Quota (GB)** in the user dialog. Leave it empty for no limit. The quota includes the files of the spaces that the user owns.

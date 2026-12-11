@@ -34,7 +34,7 @@ internal sealed class EfItemIndex(IndexDbContext index) : IItemIndex
         }
 
         IQueryable<Guid> results = Filter(index.Entries.AsNoTracking().Where(IndexPath.WithinAny(paths)), scope, query)
-            .Where(entry => entry.ItemId != scope.Excluded)
+            .Where(entry => !scope.Excluded.Contains(entry.ItemId))
             .OrderByDescending(entry => entry.Modified)
             .ThenBy(entry => entry.Name)
             .Take(limit)
@@ -78,9 +78,9 @@ internal sealed class EfItemIndex(IndexDbContext index) : IItemIndex
             entries = entries.Where(entry => entry.Size < smaller);
         }
 
-        if (query.Starred)
+        if (scope.Starred is { } starred)
         {
-            entries = entries.Where(entry => entry.Starred && entry.OwnerId == scope.ViewerId);
+            entries = entries.Where(entry => starred.Contains(entry.ItemId));
         }
 
         return entries;

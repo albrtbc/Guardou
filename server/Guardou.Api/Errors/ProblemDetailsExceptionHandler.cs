@@ -4,6 +4,7 @@ using Guardou.Application.Quotas;
 using Guardou.Application.Search;
 using Guardou.Application.Settings;
 using Guardou.Application.Shares;
+using Guardou.Application.Spaces;
 using Guardou.Application.Tasks;
 using Guardou.Application.Uploads;
 using Guardou.Application.Users;
@@ -121,6 +122,9 @@ internal sealed partial class ProblemDetailsExceptionHandler(
             TooManyUploadsException => StatusCodes.Status429TooManyRequests,
             ArchiveTooLargeException => StatusCodes.Status413PayloadTooLarge,
             ArchiveBusyException => StatusCodes.Status503ServiceUnavailable,
+            SpaceNotFoundException => StatusCodes.Status404NotFound,
+            SpaceForbiddenException => StatusCodes.Status403Forbidden,
+            InvalidSpaceRequestException => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status500InternalServerError,
         };
     }

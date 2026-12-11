@@ -158,7 +158,7 @@ class ItemLeading extends StatelessWidget {
   }
 
   Widget _icon() {
-    final placeholder = ItemTypeIcon(entry.type, size: size);
+    final placeholder = ItemIcon(entry, size: size);
     if (!showPreview || !entry.hasPreview) {
       return placeholder;
     }

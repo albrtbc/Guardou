@@ -1,3 +1,5 @@
+using Guardou.Application.Spaces;
+
 namespace Guardou.Application.Files;
 
 public sealed record ItemDetails(
@@ -5,4 +7,5 @@ public sealed record ItemDetails(
     IReadOnlyList<Breadcrumb> Ancestors,
     IReadOnlyList<ItemEntry>? Items,
     string? Content,
-    bool Shared);
+    bool Shared,
+    SpaceSummary? Space);

@@ -6,7 +6,7 @@ internal sealed class TreeBuilder(FakeItemStore store, string ownerId)
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
 
-    public Item Root { get; } = Add(store, Item.CreateRoot(ownerId, Now));
+    public Item Root { get; } = Add(store, Item.CreateRoot(ownerId, ownerId, Now));
 
     public Item Folder(Item parent, string name)
     {

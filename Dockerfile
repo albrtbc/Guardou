@@ -30,7 +30,7 @@ RUN dart run swagger_parser \
     && dart run build_runner build \
     && flutter build web --release --no-web-resources-cdn
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS server
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS server
 ARG TARGETARCH
 WORKDIR /src/server
 COPY server/nuget.config server/Directory.Build.props server/Directory.Packages.props server/.editorconfig ./
@@ -70,7 +70,7 @@ RUN ./configure \
     && make -j"$(nproc)" \
     && make install
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine@sha256:21c3f9798416cba4c0576a947c286231cb71ea2884896cb968253f5c9668f930
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine@sha256:9dd98219c969bce690111b002347724bbcb903c4604ec3bd09b452ed640b816a
 # The base image is pinned by digest and the layers are cached, so this layer would never pick
 # up new package versions. CI passes a new value on every run to rebuild it.
 ARG APK_UPGRADE_RUN

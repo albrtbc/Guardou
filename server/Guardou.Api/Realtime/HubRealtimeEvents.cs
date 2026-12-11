@@ -16,6 +16,11 @@ internal sealed class HubRealtimeEvents(IHubContext<EventsHub, IEventsClient> hu
         return User(userId).SharesChanged();
     }
 
+    public Task SpacesChangedAsync(string userId, CancellationToken cancellationToken)
+    {
+        return User(userId).SpacesChanged();
+    }
+
     public Task NotificationReceivedAsync(string userId, NotificationEntry notification, CancellationToken cancellationToken)
     {
         return User(userId).NotificationReceived(notification);

@@ -165,6 +165,37 @@ void main() {
     expect(item(container).status, UploadStatus.completed);
   });
 
+  test('a paused run that ends late keeps the next run pausable', () async {
+    final tokens = <CancelToken>[];
+    stubAppend((invocation) {
+      tokens.add(invocation.namedArguments[#cancelToken] as CancelToken);
+      return tokens.length == 1 ? Future.value() : appendUntilCancelled(invocation);
+    });
+    final slowRead = Completer<Uint8List>();
+    var reads = 0;
+    final slowFile = LocalFile(
+      name: 'a.bin',
+      size: 3 * megabyte,
+      readRange: (start, end) => ++reads == 2 ? slowRead.future : Future.value(Uint8List(end - start)),
+    );
+    final container = await queue();
+    final notifier = container.read(uploadQueueProvider.notifier)..enqueue('root', [slowFile]);
+    await pumpEventQueue();
+
+    notifier.pause(item(container).id);
+    when(() => service.offset('session')).thenAnswer((_) async => megabyte);
+    notifier.resume(item(container).id);
+    await pumpEventQueue();
+    slowRead.complete(Uint8List(megabyte));
+    await pumpEventQueue();
+    notifier.pause(item(container).id);
+    await pumpEventQueue();
+
+    expect(tokens, hasLength(2));
+    expect(tokens.last.isCancelled, isTrue);
+    expect(item(container).status, UploadStatus.paused);
+  });
+
   test('resumes a paused upload from the server offset', () async {
     stubAppend(appendUntilCancelled);
     final container = await queue();

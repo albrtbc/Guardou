@@ -17,6 +17,21 @@ Guardou is a self-hosted file storage solution. Designed to be a simple alternat
 - SSO Support
 - URL sharing
 
+## Features
+
+| Feature                    | Status  |
+|----------------------------|---------|
+| Multiple Users             | Yes     | 
+| Sharing                    | Yes     |
+| Collaborative Spaces       | Yes     |
+| OIDC-Based SSO             | Yes     |
+| Resumable Uploads          | Yes     |
+| Quotas                     | Yes     |
+| Real Time Updates          | Yes     |
+| Document Editing           | TBD     |
+| Native Android & iOS Apps  | Planned |
+
+
 ## Getting Started
 
 The installation guide can be found [here](https://guardou.app/docs/overview/quick-start).

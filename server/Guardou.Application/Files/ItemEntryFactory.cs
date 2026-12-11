@@ -1,6 +1,7 @@
 using Guardou.Application.Previews;
 using Guardou.Application.Search;
 using Guardou.Application.Shares;
+using Guardou.Application.Spaces;
 using Guardou.Application.Users;
 using Guardou.Domain.Files;
 
@@ -12,10 +13,12 @@ internal sealed class ItemEntryFactory(
     IUserNames users,
     IProfilePictureStore pictures,
     IItemOpenStore opens,
+    IItemStarStore stars,
     IItemIndex index,
-    IShareLookup shares)
+    IShareLookup shares,
+    ISpaceStore spaces)
 {
-    private static readonly ItemPermissions ReadOnly = new(CanModify: false, CanAddChildren: false);
+    private static readonly ItemPermissions ReadOnly = new(CanModify: false, CanAddChildren: false, CanShare: false);
 
     private readonly Dictionary<string, ItemCreator> _creators = [];
 
@@ -59,13 +62,32 @@ internal sealed class ItemEntryFactory(
         IReadOnlyDictionary<Guid, DateTimeOffset> opened = await OpenedAsync(ordered, viewerId, cancellationToken);
         IReadOnlyDictionary<Guid, long> sizes = await FolderSizesAsync(ordered, cancellationToken);
         IReadOnlySet<Guid> shared = await SharedByViewerAsync(ordered, viewerId, cancellationToken);
+        IReadOnlySet<Guid> starred = await StarredAsync(ordered, viewerId, cancellationToken);
+        IReadOnlyDictionary<string, SpaceSummary> spaceRoots = await SpaceRootsAsync(ordered, cancellationToken);
         return ordered
             .Select(item => Create(
                 item,
+                viewerId,
                 sizes.GetValueOrDefault(item.Id, item.Size),
                 opened.TryGetValue(item.Id, out DateTimeOffset time) ? time : null,
-                shared.Contains(item.Id)))
+                new ItemMarks(starred.Contains(item.Id), shared.Contains(item.Id)),
+                item.IsRoot ? spaceRoots.GetValueOrDefault(item.OwnerId) : null))
             .ToList();
+    }
+
+    private async Task<IReadOnlyDictionary<string, SpaceSummary>> SpaceRootsAsync(List<Item> items, CancellationToken cancellationToken)
+    {
+        List<string> owners = items.Where(item => item.IsRoot).Select(item => item.OwnerId).Distinct().ToList();
+        return owners.Count == 0
+            ? new Dictionary<string, SpaceSummary>()
+            : (await spaces.FindManyAsync(owners, cancellationToken)).ToDictionary(space => space.Id, SpaceSummary.Of);
+    }
+
+    private async Task<IReadOnlySet<Guid>> StarredAsync(List<Item> items, string? viewerId, CancellationToken cancellationToken)
+    {
+        return viewerId is null || items.Count == 0
+            ? new HashSet<Guid>()
+            : await stars.StarredAmongAsync(viewerId, items.Select(item => item.Id).ToList(), cancellationToken);
     }
 
     private async Task<IReadOnlySet<Guid>> SharedByViewerAsync(
@@ -96,7 +118,7 @@ internal sealed class ItemEntryFactory(
 
     private static ItemEntry Anonymous(ItemEntry entry)
     {
-        return entry with { Creator = entry.Creator with { Id = null } };
+        return entry with { Creator = entry.Creator is { } creator ? creator with { Id = null } : null };
     }
 
     private static List<ItemEntry> ReadOnlyEntries(IEnumerable<ItemEntry> entries, Func<ItemEntry, bool> isShareRoot)
@@ -120,7 +142,12 @@ internal sealed class ItemEntryFactory(
 
     private async Task LoadCreatorsAsync(IEnumerable<Item> items, CancellationToken cancellationToken)
     {
-        List<string> missing = items.Select(item => item.CreatedBy).Distinct().Where(id => !_creators.ContainsKey(id)).ToList();
+        List<string> missing = items
+            .Select(item => item.CreatedBy)
+            .OfType<string>()
+            .Distinct()
+            .Where(id => !_creators.ContainsKey(id))
+            .ToList();
         if (missing.Count == 0)
         {
             return;
@@ -142,12 +169,12 @@ internal sealed class ItemEntryFactory(
             : await opens.OpenedAsync(viewerId, items.Select(item => item.Id).ToList(), cancellationToken);
     }
 
-    private ItemEntry Create(Item item, long size, DateTimeOffset? opened, bool sharedByMe)
+    private ItemEntry Create(Item item, string? viewerId, long size, DateTimeOffset? opened, ItemMarks marks, SpaceSummary? space)
     {
         return new ItemEntry(
             ItemId.Format(item.Id),
             item.ParentId is { } parentId ? ItemId.Format(parentId) : null,
-            item.Name,
+            space?.Name ?? item.Name,
             item.Kind,
             ItemTypes.Of(item, mimeTypes),
             size,
@@ -155,13 +182,19 @@ internal sealed class ItemEntryFactory(
             item.Modified,
             item.Created,
             opened,
-            item.Starred,
-            sharedByMe,
-            _creators[item.CreatedBy],
+            marks.Starred,
+            marks.SharedByMe,
+            item.CreatedBy is { } creatorId ? _creators.GetValueOrDefault(creatorId) : null,
             HasPreview(item),
             item.IsCopying,
-            new ItemPermissions(CanModify: !item.IsRoot, CanAddChildren: item.IsFolder));
+            new ItemPermissions(
+                CanModify: !item.IsRoot,
+                CanAddChildren: item.IsFolder,
+                CanShare: !item.IsRoot && item.OwnerId == viewerId),
+            space);
     }
+
+    private sealed record ItemMarks(bool Starred, bool SharedByMe);
 
     private bool HasPreview(Item item)
     {

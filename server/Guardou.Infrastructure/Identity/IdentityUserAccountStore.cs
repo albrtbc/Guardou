@@ -196,7 +196,10 @@ internal sealed class IdentityUserAccountStore(
     {
         if (await userManager.FindByIdAsync(id) is { } user)
         {
+            await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync();
+            await context.Set<Item>().Where(item => item.OwnerId == id).ExecuteDeleteAsync();
             await userManager.DeleteAsync(user);
+            await transaction.CommitAsync();
             await index.RemoveOwnerAsync(id, CancellationToken.None);
         }
     }
@@ -221,7 +224,7 @@ internal sealed class IdentityUserAccountStore(
             return result;
         }
 
-        context.Set<Item>().Add(Item.CreateRoot(user.Id, time.GetUtcNow()));
+        context.Set<Item>().Add(Item.CreateRoot(user.Id, user.Id, time.GetUtcNow()));
         await index.SaveAsync(CancellationToken.None);
         await transaction.CommitAsync();
         return result;

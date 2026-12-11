@@ -12,6 +12,7 @@ class SignalRRealtimeConnection implements RealtimeConnection {
     _on('ItemsChanged', ItemsChanged.fromJson);
     _on('NotificationReceived', NotificationReceived.fromJson);
     _hub.on('SharesChanged', (_) => _events.add(const SharesChanged()));
+    _hub.on('SpacesChanged', (_) => _events.add(const SpacesChanged()));
     _hub.onreconnecting(({error}) => _statuses.add(RealtimeStatus.reconnecting));
     _hub.onreconnected(({connectionId}) => _statuses.add(RealtimeStatus.connected));
     _hub.onclose(({error}) => _retryLater());

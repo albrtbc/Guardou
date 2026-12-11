@@ -75,7 +75,7 @@ class _SearchResultTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return ListTile(
-      leading: ItemTypeIcon(entry.type, size: _iconSize),
+      leading: ItemIcon(entry, size: _iconSize),
       title: ItemName(entry: entry),
       subtitle: Text(
         l10n.fileSummary(formatDate(entry.modified, l10n.localeName), formatSize(entry.size, l10n.localeName)),

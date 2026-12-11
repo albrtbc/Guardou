@@ -8,6 +8,7 @@ import '../../core/layout/window_size_class.dart';
 import '../../core/status/status_bar.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../files/file_drop_target.dart';
+import '../spaces/folder_spaces.dart';
 import '../uploads/upload_panel.dart';
 import '../uploads/upload_queue_controller.dart';
 import 'new_item_button.dart';
@@ -15,22 +16,29 @@ import 'shell_destination.dart';
 import 'shell_navigation_drawer.dart';
 import 'shell_top_bar.dart';
 
-class AdaptiveShell extends StatelessWidget {
+class AdaptiveShell extends ConsumerWidget {
   const AdaptiveShell({super.key, required this.location, required this.child});
 
   final String location;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final selected = ShellDestination.fromPath(location);
+  Widget build(BuildContext context, WidgetRef ref) {
     final currentFolderId = Routes.folderIdOf(location);
+    final currentSpaceId =
+        Routes.spaceIdOf(location) ??
+        switch (currentFolderId) {
+          final id? => ref.watch(folderSpaceProvider(id)),
+          null => null,
+        };
+    final selected = currentSpaceId == null ? ShellDestination.fromPath(location) : ShellDestination.spaces;
     void select(ShellDestination destination) => context.go(destination.path);
 
     return FileDropListener(
       child: switch (WindowSizeClass.of(context)) {
         WindowSizeClass.compact => _CompactShell(
           selected: selected,
+          currentSpaceId: currentSpaceId,
           onSelected: select,
           currentFolderId: currentFolderId,
           child: child,
@@ -43,6 +51,7 @@ class AdaptiveShell extends StatelessWidget {
         ),
         WindowSizeClass.expanded => _ExpandedShell(
           selected: selected,
+          currentSpaceId: currentSpaceId,
           onSelected: select,
           currentFolderId: currentFolderId,
           child: child,
@@ -55,12 +64,14 @@ class AdaptiveShell extends StatelessWidget {
 class _CompactShell extends ConsumerWidget {
   const _CompactShell({
     required this.selected,
+    required this.currentSpaceId,
     required this.onSelected,
     required this.currentFolderId,
     required this.child,
   });
 
   final ShellDestination? selected;
+  final String? currentSpaceId;
   final ValueChanged<ShellDestination> onSelected;
   final String? currentFolderId;
   final Widget child;
@@ -75,9 +86,14 @@ class _CompactShell extends ConsumerWidget {
       appBar: ShellTopBar(showMenuButton: true, currentFolderId: currentFolderId),
       drawer: ShellNavigationDrawer(
         selected: selected,
+        selectedSpaceId: currentSpaceId,
         onSelected: (destination) {
           Navigator.of(context).pop();
           onSelected(destination);
+        },
+        onSpaceSelected: (space) {
+          Navigator.of(context).pop();
+          context.go(Routes.folder(space.root.id));
         },
         currentFolderId: currentFolderId,
       ),
@@ -121,7 +137,7 @@ class _MediumShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final index = ShellDestination.indexIn(ShellDestination.navigation, selected);
+    final index = ShellDestination.indexIn(ShellDestination.rail, selected);
 
     return Scaffold(
       appBar: ShellTopBar(currentFolderId: currentFolderId),
@@ -130,12 +146,12 @@ class _MediumShell extends StatelessWidget {
           children: [
             NavigationRail(
               selectedIndex: index < 0 ? null : index,
-              onDestinationSelected: (index) => onSelected(ShellDestination.navigation[index]),
+              onDestinationSelected: (index) => onSelected(ShellDestination.rail[index]),
               labelType: NavigationRailLabelType.all,
               backgroundColor: Colors.transparent,
               leading: NewItemButton(style: NewItemButtonStyle.small, folderId: currentFolderId ?? Routes.rootFolderId),
               destinations: [
-                for (final destination in ShellDestination.navigation)
+                for (final destination in ShellDestination.rail)
                   NavigationRailDestination(
                     icon: Icon(destination.icon),
                     selectedIcon: Icon(destination.selectedIcon),
@@ -154,12 +170,14 @@ class _MediumShell extends StatelessWidget {
 class _ExpandedShell extends StatelessWidget {
   const _ExpandedShell({
     required this.selected,
+    required this.currentSpaceId,
     required this.onSelected,
     required this.currentFolderId,
     required this.child,
   });
 
   final ShellDestination? selected;
+  final String? currentSpaceId;
   final ValueChanged<ShellDestination> onSelected;
   final String? currentFolderId;
   final Widget child;
@@ -175,7 +193,9 @@ class _ExpandedShell extends StatelessWidget {
               width: AppTokens.of(context).navigationWidth,
               child: ShellNavigationDrawer(
                 selected: selected,
+                selectedSpaceId: currentSpaceId,
                 onSelected: onSelected,
+                onSpaceSelected: (space) => context.go(Routes.folder(space.root.id)),
                 currentFolderId: currentFolderId,
                 inline: true,
               ),

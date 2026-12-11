@@ -7,14 +7,16 @@ import '../../l10n/generated/app_localizations.dart';
 enum ShellDestination {
   suggested(Routes.suggested, FluentIcons.sparkle_24_regular, FluentIcons.sparkle_24_filled),
   files(Routes.files, FluentIcons.folder_24_regular, FluentIcons.folder_24_filled),
+  spaces(Routes.spaces, FluentIcons.people_team_24_regular, FluentIcons.people_team_24_filled),
   starred(Routes.starred, FluentIcons.star_24_regular, FluentIcons.star_24_filled),
   shared(Routes.shared, FluentIcons.people_24_regular, FluentIcons.people_24_filled),
   trash(Routes.trash, FluentIcons.delete_24_regular, FluentIcons.delete_24_filled);
 
   const ShellDestination(this.path, this.icon, this.selectedIcon);
 
-  static const compactBar = [suggested, starred, shared, files];
+  static const compactBar = [suggested, starred, shared, spaces, files];
   static const navigation = [suggested, files, starred, shared, trash];
+  static const rail = [suggested, files, spaces, starred, shared, trash];
 
   final String path;
   final IconData icon;
@@ -23,6 +25,7 @@ enum ShellDestination {
   String label(AppLocalizations l10n) => switch (this) {
     suggested => l10n.navigationSuggested,
     files => l10n.navigationFiles,
+    spaces => l10n.navigationSpaces,
     starred => l10n.navigationStarred,
     shared => l10n.navigationSharedWithMe,
     trash => l10n.navigationTrash,

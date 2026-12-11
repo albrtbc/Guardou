@@ -18,6 +18,10 @@ final class SharesChanged extends RealtimeEvent {
   const SharesChanged();
 }
 
+final class SpacesChanged extends RealtimeEvent {
+  const SpacesChanged();
+}
+
 final class NotificationReceived extends RealtimeEvent {
   const NotificationReceived(this.notification);
 

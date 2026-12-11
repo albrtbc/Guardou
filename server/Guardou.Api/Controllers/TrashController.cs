@@ -15,9 +15,10 @@ public sealed class TrashController(TrashService trash) : ControllerBase
     [HttpGet(Name = "GetTrash")]
     [ProducesResponseType<IReadOnlyList<TrashEntry>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    public Task<IReadOnlyList<TrashEntry>> List(CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<IReadOnlyList<TrashEntry>> List([FromQuery] string? spaceId, CancellationToken cancellationToken)
     {
-        return trash.ListAsync(User.UserId(), cancellationToken);
+        return trash.ListAsync(User.UserId(), spaceId, cancellationToken);
     }
 
     [HttpPost("restore", Name = "RestoreItems")]
@@ -46,9 +47,10 @@ public sealed class TrashController(TrashService trash) : ControllerBase
     [HttpDelete(Name = "EmptyTrash")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> EmptyTrash(CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> EmptyTrash([FromQuery] string? spaceId, CancellationToken cancellationToken)
     {
-        await trash.EmptyAsync(User.UserId(), cancellationToken);
+        await trash.EmptyAsync(User.UserId(), spaceId, cancellationToken);
         return NoContent();
     }
 }

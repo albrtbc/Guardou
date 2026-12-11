@@ -1,5 +1,6 @@
 using Guardou.Application.Files;
 using Guardou.Application.Settings;
+using Guardou.Application.Spaces;
 using Guardou.Application.Uploads;
 using Guardou.Domain.Files;
 using Guardou.Domain.Settings;
@@ -14,15 +15,17 @@ internal sealed class StorageReservations(
     IUploadStore uploads,
     IUploadContent content,
     IItemStore items,
+    ISpaceStore spaces,
     EffectiveSettings<ServerSettings> settings)
 {
     public async Task<T> ReserveAsync<T>(string ownerId, long bytes, Func<Task<T>> work, CancellationToken cancellationToken)
     {
-        SemaphoreSlim ownerLock = locks.For(ownerId);
+        string accountId = (await spaces.FindAsync(ownerId, cancellationToken))?.OwnerId ?? ownerId;
+        SemaphoreSlim ownerLock = locks.For(accountId);
         await ownerLock.WaitAsync(cancellationToken);
         try
         {
-            if (!(await quotas.FindAsync(ownerId, cancellationToken)).Permits(bytes))
+            if (!(await quotas.FindAsync(accountId, cancellationToken)).Permits(bytes))
             {
                 throw new QuotaExceededException();
             }

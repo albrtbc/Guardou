@@ -38,7 +38,7 @@ public sealed class DirectSharesTests : SignedInTests
         Assert.False((await Client.GetItemAsync(file.Id)).Shared);
         Assert.Null(details.Entry.ParentId);
         Assert.Empty(details.Ancestors);
-        Assert.Equal(new ItemPermissions(CanModify: false, CanAddChildren: false), details.Entry.Permissions);
+        Assert.Equal(new ItemPermissions(CanModify: false, CanAddChildren: false, CanShare: false), details.Entry.Permissions);
         Assert.Equal("0123456789", await download.Content.ReadAsStringAsync(CancellationToken));
         Assert.Equal(HttpStatusCode.OK, view.StatusCode);
     }

@@ -13,11 +13,11 @@ class TrashService {
 
   final ApiClient _api;
 
-  Future<List<TrashEntry>> list() => _api.trash.getTrash();
+  Future<List<TrashEntry>> list({String? spaceId}) => _api.trash.getTrash(spaceId: spaceId);
 
   Future<List<ItemEntry>> restore(List<String> ids) => _api.trash.restoreItems(body: ItemSelection(ids: ids));
 
   Future<void> delete(List<String> ids) => _api.trash.deleteItems(body: ItemSelection(ids: ids));
 
-  Future<void> empty() => _api.trash.emptyTrash();
+  Future<void> empty({String? spaceId}) => _api.trash.emptyTrash(spaceId: spaceId);
 }

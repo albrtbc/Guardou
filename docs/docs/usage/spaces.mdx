@@ -1,0 +1,70 @@
+---
+sidebar_position: 2
+description: Shared drives for a group of users
+---
+
+import ThemedImage from '@theme/ThemedImage';
+
+# Spaces
+
+A space is a shared drive. All users in a space can read and change all files of the space.
+
+<ThemedImage
+  alt="A space"
+  sources={{
+    light: require('./img/spaces-light.webp').default,
+    dark: require('./img/spaces-dark.webp').default,
+  }}
+/>
+
+## Create a space
+
+1. In the left navigation, under **Spaces**, click **New space**.
+2. Type a name, then select a color and an icon.
+3. Click **Create**.
+
+You are the owner of the spaces that you create. Each user can create spaces.
+
+## Owners and members
+
+A space has one owner and zero or more members.
+
+| Action                                              | Owner | Member |
+| --------------------------------------------------- | :---: | :----: |
+| Read, upload, change, move and delete files         |  Yes  |  Yes   |
+| Use the trash of the space                          |  Yes  |  Yes   |
+| Change the name, the color and the icon             |  Yes  |   No   |
+| Add and remove members                              |  Yes  |   No   |
+| Delete the space                                    |  Yes  |   No   |
+| Leave the space                                     |   No  |  Yes   |
+
+To open the space menu:
+
+- Right-click the space, or click **⋮**, in the left navigation or on the **Spaces** page.
+- In a folder of the space, click **Manage space** (gear icon) next to the details button.
+
+The owner uses **Share** to add and remove members. Admins have no special access to spaces.
+
+## Files in a space
+
+- The space owns its files, not the user who uploaded them.
+- The files use the storage quota of the user who created the space (the owner).
+- You cannot share files of a space with a link or with other users. Add the users as members.
+
+## Trash
+
+A deleted file goes to the trash of the space. All users of the space can restore the files or delete them forever. The files are deleted forever after the trash retention.
+
+Your own **Trash** page shows the spaces that have items in their trash. Click a space to open its trash.
+
+## Delete a space
+
+The owner selects **Delete space** in the space menu.
+
+:::danger
+
+Delete space removes the space and all its files, also the files in its trash. You cannot undo this action.
+
+:::
+
+When an admin deletes a user, the spaces of that user are also deleted.

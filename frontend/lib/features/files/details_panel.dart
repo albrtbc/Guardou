@@ -26,7 +26,7 @@ class DetailsPanel extends StatelessWidget {
       children: [
         Row(
           children: [
-            item == null ? const Icon(FluentIcons.document_copy_24_regular) : ItemTypeIcon(item.type),
+            item == null ? const Icon(FluentIcons.document_copy_24_regular) : ItemIcon(item),
             SizedBox(width: spacing / 2),
             Expanded(
               child: Text(

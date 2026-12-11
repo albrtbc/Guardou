@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Guardou.Application.Files;
 using Guardou.Application.Shares;
+using Guardou.Application.Spaces;
 
 namespace Guardou.Application.Search;
 
@@ -13,6 +14,9 @@ public sealed class ItemSearch
     private readonly OwnedItems _owned;
     private readonly AccessibleItems _items;
     private readonly IDirectShareStore _shares;
+    private readonly ISpaceStore _spaces;
+    private readonly IItemStore _store;
+    private readonly IItemStarStore _stars;
     private readonly ItemEntryFactory _entries;
     private readonly SearchQueryParser _parser;
 
@@ -21,6 +25,9 @@ public sealed class ItemSearch
         OwnedItems owned,
         AccessibleItems items,
         IDirectShareStore shares,
+        ISpaceStore spaces,
+        IItemStore store,
+        IItemStarStore stars,
         ItemEntryFactory entries,
         TimeProvider time)
     {
@@ -28,6 +35,9 @@ public sealed class ItemSearch
         _owned = owned;
         _items = items;
         _shares = shares;
+        _spaces = spaces;
+        _store = store;
+        _stars = stars;
         _entries = entries;
         _parser = new SearchQueryParser(time);
     }
@@ -40,7 +50,10 @@ public sealed class ItemSearch
         CancellationToken cancellationToken)
     {
         SearchQuery query = _parser.Parse(text);
-        SearchScope scope = await ScopeAsync(userId, folderId, cancellationToken);
+        SearchScope scope = await ScopeAsync(userId, folderId, cancellationToken) with
+        {
+            Starred = query.Starred ? await _stars.StarredAsync(userId, cancellationToken) : null,
+        };
         return query.IsEmpty ? AsyncEnumerable.Empty<ItemEntry>() : ResultsAsync(userId, scope, query, limit, cancellationToken);
     }
 
@@ -65,11 +78,13 @@ public sealed class ItemSearch
         if (folderId is not null)
         {
             ItemAccess folder = await _items.FindActiveFolderAsync(userId, folderId, cancellationToken);
-            return new SearchScope([folder.Item.Id], folder.Item.Id, userId);
+            return new SearchScope([folder.Item.Id], [folder.Item.Id], Starred: null);
         }
 
         Guid rootId = (await _owned.RootAsync(userId, cancellationToken)).Id;
+        List<string> spaceIds = (await _spaces.OfUserAsync(userId, cancellationToken)).Select(space => space.Id).ToList();
+        List<Guid> roots = [rootId, .. (await _store.RootsOfAsync(spaceIds, cancellationToken)).Select(root => root.Id)];
         IEnumerable<Guid> shared = (await _shares.OfUserAsync(userId, cancellationToken)).Select(share => share.ItemId);
-        return new SearchScope([rootId, .. shared], rootId, userId);
+        return new SearchScope([.. roots, .. shared], roots, Starred: null);
     }
 }

@@ -12,6 +12,8 @@ public interface IItemStore
 
     Task<IReadOnlyList<Guid>> RootIdsAsync(CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Item>> RootsOfAsync(IReadOnlyCollection<string> ownerIds, CancellationToken cancellationToken);
+
     Task<Item?> FindChildAsync(Guid parentId, string name, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Item>> ChildrenAsync(Guid parentId, CancellationToken cancellationToken);
@@ -26,9 +28,11 @@ public interface IItemStore
 
     Task<IReadOnlyList<Guid>> ChildFolderIdsAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Item>> StarredAsync(string ownerId, CancellationToken cancellationToken);
+    Task<string?> OwnerOfAsync(Guid id, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Item>> TrashedAsync(string ownerId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<string, int>> TrashedCountsAsync(IReadOnlyCollection<string> ownerIds, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Item>> TrashedBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken);
 

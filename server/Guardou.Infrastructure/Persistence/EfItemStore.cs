@@ -38,6 +38,11 @@ internal sealed class EfItemStore(
         return await Items.Where(item => item.ParentId == null).Select(item => item.Id).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Item>> RootsOfAsync(IReadOnlyCollection<string> ownerIds, CancellationToken cancellationToken)
+    {
+        return await Items.Where(item => item.ParentId == null && ownerIds.Contains(item.OwnerId)).ToListAsync(cancellationToken);
+    }
+
     public Task<Item?> FindChildAsync(Guid parentId, string name, CancellationToken cancellationToken)
     {
         return Items.SingleOrDefaultAsync(
@@ -88,14 +93,29 @@ internal sealed class EfItemStore(
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Item>> StarredAsync(string ownerId, CancellationToken cancellationToken)
+    public async Task<string?> OwnerOfAsync(Guid id, CancellationToken cancellationToken)
     {
-        return await Items.Where(item => item.OwnerId == ownerId && item.Starred && item.Trashed == null).ToListAsync(cancellationToken);
+        return await Items
+            .AsNoTracking()
+            .Where(item => item.Id == id)
+            .Select(item => item.OwnerId)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<Item>> TrashedAsync(string ownerId, CancellationToken cancellationToken)
     {
         return await Items.Where(item => item.OwnerId == ownerId && item.Trashed != null).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<string, int>> TrashedCountsAsync(
+        IReadOnlyCollection<string> ownerIds,
+        CancellationToken cancellationToken)
+    {
+        return await Items
+            .Where(item => item.Trashed != null && ownerIds.Contains(item.OwnerId))
+            .GroupBy(item => item.OwnerId)
+            .Select(owner => new { owner.Key, Count = owner.Count() })
+            .ToDictionaryAsync(owner => owner.Key, owner => owner.Count, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Item>> TrashedBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
@@ -177,7 +197,7 @@ internal sealed class EfItemStore(
     public async Task SaveAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<ChangedFolder> folders = ChangedFolders();
-        IReadOnlyDictionary<string, long> changes = usage.PendingChanges();
+        IReadOnlyDictionary<string, long> changes = await usage.PendingChangesAsync(cancellationToken);
         await SaveChangesAsync(changes, cancellationToken);
         await outbox.AddAsync(new ItemChanges(folders, changes), cancellationToken);
     }

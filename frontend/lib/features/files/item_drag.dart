@@ -83,7 +83,7 @@ class _ItemDragFeedback extends StatelessWidget {
           child: Row(
             children: [
               if (single != null)
-                ItemTypeIcon(single.type, size: _iconSize)
+                ItemIcon(single, size: _iconSize)
               else
                 const Icon(FluentIcons.document_copy_24_regular, size: _iconSize),
               SizedBox(width: spacing),

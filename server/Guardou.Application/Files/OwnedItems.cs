@@ -52,33 +52,20 @@ internal sealed partial class OwnedItems(IItemStore store, ILogger<OwnedItems> l
         return current is { Trashed: null } ? new ItemPath(item, ancestors) : null;
     }
 
-    public async Task<ItemPath> FindActiveFolderAsync(string ownerId, string reference, CancellationToken cancellationToken)
-    {
-        ItemPath folder = await FindActiveAsync(ownerId, reference, cancellationToken);
-        return folder.Item.IsFolder ? folder : throw NotAFolder();
-    }
-
-    public async Task<ItemPath> FindModifiableAsync(string ownerId, string reference, CancellationToken cancellationToken)
-    {
-        ItemPath path = await FindActiveAsync(ownerId, reference, cancellationToken);
-        return path.Item.IsRoot ? throw new InvalidItemRequestException("The root folder cannot change.") : path;
-    }
-
     public async Task<Item> FindShareableAsync(string ownerId, string reference, CancellationToken cancellationToken)
     {
         Item item = (await FindActiveAsync(ownerId, reference, cancellationToken)).Item;
         return item.IsRoot ? throw new InvalidItemRequestException("The root folder cannot be shared.") : item;
     }
 
-    public async Task<Item> FindTrashedAsync(string ownerId, string reference, CancellationToken cancellationToken)
+    public static ItemPath Folder(ItemPath path)
     {
-        Item item = await FindAsync(ownerId, reference, cancellationToken);
-        return item.Trashed is null ? throw NotFound(reference) : item;
+        return path.Item.IsFolder ? path : throw NotAFolder();
     }
 
-    private async Task<Item> FindAsync(string ownerId, string reference, CancellationToken cancellationToken)
+    public static ItemPath Modifiable(ItemPath path)
     {
-        return await store.FindAsync(ownerId, ParseId(reference), cancellationToken) ?? throw NotFound(reference);
+        return path.Item.IsRoot ? throw new InvalidItemRequestException("The root folder cannot change.") : path;
     }
 
     public static Guid ParseId(string reference)

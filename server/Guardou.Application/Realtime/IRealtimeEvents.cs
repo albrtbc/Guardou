@@ -8,5 +8,7 @@ public interface IRealtimeEvents
 
     Task SharesChangedAsync(string userId, CancellationToken cancellationToken);
 
+    Task SpacesChangedAsync(string userId, CancellationToken cancellationToken);
+
     Task NotificationReceivedAsync(string userId, NotificationEntry notification, CancellationToken cancellationToken);
 }

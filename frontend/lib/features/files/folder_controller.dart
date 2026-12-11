@@ -4,6 +4,7 @@ import '../../api/generated/models/item_details.dart';
 import '../../api/generated/models/item_entry.dart';
 import '../../core/providers/retry.dart';
 import '../realtime/item_changes.dart';
+import '../spaces/folder_spaces.dart';
 import 'files_service.dart';
 
 final folderControllerProvider = AsyncNotifierProvider.autoDispose.family<FolderController, ItemDetails, String>(
@@ -25,9 +26,11 @@ class FolderController extends AsyncNotifier<ItemDetails> {
   final String folderId;
 
   @override
-  Future<ItemDetails> build() {
+  Future<ItemDetails> build() async {
     refreshOnItemChanges(ref, () => [folderId, state.value?.entry.id]);
-    return ref.read(filesServiceProvider).item(folderId);
+    final folder = await ref.read(filesServiceProvider).item(folderId);
+    ref.read(folderSpacesProvider.notifier).record(folderId, folder);
+    return folder;
   }
 }
 

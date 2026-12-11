@@ -44,7 +44,7 @@ enum ItemAction {
     open || details => entries.length == 1,
     download => true,
     rename => entries.length == 1 && entries.single.permissions.canModify,
-    share => entries.length == 1 && entries.single.permissions.canModify,
+    share => entries.length == 1 && entries.single.permissions.canShare,
     move || copy || star || unstar || trash => entries.every((entry) => entry.permissions.canModify),
   };
 

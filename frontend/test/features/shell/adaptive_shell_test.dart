@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:guardou/core/widgets/navigation_list.dart';
 import 'package:guardou/features/shell/adaptive_shell.dart';
 
 import '../../helpers/test_app.dart';
@@ -31,7 +32,7 @@ void main() {
   testWidgets('expanded shows the left navigation with the New button', (tester) async {
     await pumpShell(tester, const Size(1280, 800));
 
-    expect(find.byType(NavigationDrawer), findsOneWidget);
+    expect(find.byType(NavigationList), findsOneWidget);
     expect(find.text('New'), findsOneWidget);
     expect(find.text('Shared with me'), findsOneWidget);
     expect(find.text('Trash'), findsOneWidget);

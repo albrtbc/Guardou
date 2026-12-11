@@ -23,6 +23,7 @@ import '../../features/shares/shared_viewer_page.dart';
 import '../../features/shares/shared_with_me_page.dart';
 import '../../features/starred/starred_page.dart';
 import '../../features/shell/adaptive_shell.dart';
+import '../../features/spaces/spaces_page.dart';
 import '../../features/tasks/tasks_page.dart';
 import '../../features/trash/trash_page.dart';
 import '../../features/users/users_page.dart';
@@ -142,6 +143,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: Routes.trash,
             pageBuilder: (_, _) => const NoTransitionPage(child: TrashPage()),
+          ),
+          GoRoute(
+            path: Routes.spaces,
+            pageBuilder: (_, _) => const NoTransitionPage(child: SpacesPage()),
+            routes: [
+              GoRoute(
+                path: ':${Routes.idParameter}${Routes.trash}',
+                pageBuilder: (_, state) {
+                  final id = state.pathParameters[Routes.idParameter] ?? '';
+                  return NoTransitionPage(
+                    child: TrashPage(key: ValueKey(id), spaceId: id),
+                  );
+                },
+              ),
+            ],
           ),
           GoRoute(
             path: Routes.accountSettings,

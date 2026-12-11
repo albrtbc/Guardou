@@ -4,48 +4,51 @@ namespace Guardou.Application.Files;
 
 public sealed class ItemStars
 {
-    private readonly IItemStore _store;
-    private readonly OwnedItems _items;
+    private readonly IItemStarStore _stars;
+    private readonly WritableItems _items;
     private readonly ItemEntryFactory _entries;
+    private readonly TimeProvider _time;
 
-    internal ItemStars(IItemStore store, OwnedItems items, ItemEntryFactory entries)
+    internal ItemStars(IItemStarStore stars, WritableItems items, ItemEntryFactory entries, TimeProvider time)
     {
-        _store = store;
+        _stars = stars;
         _items = items;
         _entries = entries;
+        _time = time;
     }
 
-    public Task StarAsync(string ownerId, IReadOnlyList<string> ids, CancellationToken cancellationToken)
+    public async Task StarAsync(string userId, IReadOnlyList<string> ids, CancellationToken cancellationToken)
     {
-        return ChangeAsync(ownerId, ids, item => item.Star(), cancellationToken);
+        await _stars.StarAsync(userId, await FindAsync(userId, ids, cancellationToken), _time.GetUtcNow(), cancellationToken);
     }
 
-    public Task UnstarAsync(string ownerId, IReadOnlyList<string> ids, CancellationToken cancellationToken)
+    public async Task UnstarAsync(string userId, IReadOnlyList<string> ids, CancellationToken cancellationToken)
     {
-        return ChangeAsync(ownerId, ids, item => item.Unstar(), cancellationToken);
+        await _stars.UnstarAsync(userId, await FindAsync(userId, ids, cancellationToken), cancellationToken);
     }
 
-    public async Task<IReadOnlyList<ItemEntry>> ListAsync(string ownerId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ItemEntry>> ListAsync(string userId, CancellationToken cancellationToken)
     {
         List<Item> active = [];
-        foreach (Item item in await _store.StarredAsync(ownerId, cancellationToken))
+        foreach (Guid id in await _stars.StarredAsync(userId, cancellationToken))
         {
-            if (await _items.TryFindActiveAsync(ownerId, item.Id, cancellationToken) is not null)
+            if (await _items.TryFindActiveAsync(userId, id, cancellationToken) is { } path)
             {
-                active.Add(item);
+                active.Add(path.Item);
             }
         }
 
-        return await _entries.CreateAsync(active, ownerId, cancellationToken);
+        return await _entries.CreateAsync(active, userId, cancellationToken);
     }
 
-    private async Task ChangeAsync(string ownerId, IReadOnlyList<string> ids, Action<Item> change, CancellationToken cancellationToken)
+    private async Task<List<Guid>> FindAsync(string userId, IReadOnlyList<string> ids, CancellationToken cancellationToken)
     {
+        List<Guid> found = [];
         foreach (string id in ids)
         {
-            change((await _items.FindModifiableAsync(ownerId, id, cancellationToken)).Item);
+            found.Add((await _items.FindModifiableAsync(userId, id, cancellationToken)).Item.Id);
         }
 
-        await _store.SaveAsync(cancellationToken);
+        return found;
     }
 }

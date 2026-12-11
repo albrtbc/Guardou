@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Guardou.Application.Files;
+using Guardou.Application.Spaces;
 using Guardou.Domain.Files;
 using Guardou.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
@@ -25,6 +26,25 @@ public sealed class FolderTreeTests : SignedInTests
 
         Task<HttpResponseMessage> intoSecond = Client.TransferAsync("move", first.Id, second.Id);
         Task<HttpResponseMessage> intoFirst = Client.TransferAsync("move", second.Id, first.Id);
+        HttpStatusCode[] statuses = (await Task.WhenAll(intoSecond, intoFirst)).Select(response => response.StatusCode).Order().ToArray();
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], statuses);
+        Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync($"/api/items/{first.Id}", CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync($"/api/items/{second.Id}", CancellationToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ConcurrentMovesByTwoMembersCannotCreateACycleInASpace()
+    {
+        SpaceEntry space = await Client.CreateSpaceEntryAsync("Family");
+        (await Client.AddMemberAsync(space.Id, (await Client.FindUserAsync(BobUsername)).Id)).EnsureSuccessStatusCode();
+        ItemEntry first = await Client.CreateFolderEntryAsync(space.Root.Id, "first");
+        ItemEntry second = await Client.CreateFolderEntryAsync(space.Root.Id, "second");
+        using HttpClient bob = await SignInAsBobAsync();
+        _probe.WaitForTwoSaves = true;
+
+        Task<HttpResponseMessage> intoSecond = Client.TransferAsync("move", first.Id, second.Id);
+        Task<HttpResponseMessage> intoFirst = bob.TransferAsync("move", second.Id, first.Id);
         HttpStatusCode[] statuses = (await Task.WhenAll(intoSecond, intoFirst)).Select(response => response.StatusCode).Order().ToArray();
 
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], statuses);

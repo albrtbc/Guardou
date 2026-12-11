@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/misc.dart';
 
 import '../shares/shared_with_me.dart';
+import '../spaces/spaces_controller.dart';
 import '../trash/trash_controller.dart';
 import 'folder_controller.dart';
 import 'recent_items.dart';
@@ -13,6 +14,7 @@ final List<ProviderOrFamily> listViews = [
   sharedWithMeProvider,
   storageUsageControllerProvider,
   trashControllerProvider,
+  spacesProvider,
 ];
 
 void refreshFileViews(void Function(ProviderOrFamily provider) invalidate) {

@@ -5,7 +5,7 @@ public sealed class Item
     private Item(
         Guid id,
         string ownerId,
-        string createdBy,
+        string? createdBy,
         Guid? parentId,
         string name,
         ItemKind kind,
@@ -32,7 +32,7 @@ public sealed class Item
 
     public string OwnerId { get; private set; }
 
-    public string CreatedBy { get; private set; }
+    public string? CreatedBy { get; private set; }
 
     public Guid? ParentId { get; private set; }
 
@@ -50,8 +50,6 @@ public sealed class Item
 
     public DateTimeOffset? Trashed { get; private set; }
 
-    public bool Starred { get; private set; }
-
     public string? CopySourceKey { get; private set; }
 
     public bool IsCopying => CopySourceKey is not null;
@@ -60,9 +58,9 @@ public sealed class Item
 
     public bool IsFolder => Kind == ItemKind.Folder;
 
-    public static Item CreateRoot(string ownerId, DateTimeOffset now)
+    public static Item CreateRoot(string ownerId, string createdBy, DateTimeOffset now)
     {
-        return new Item(Guid.CreateVersion7(now), ownerId, ownerId, null, string.Empty, ItemKind.Folder, 0, null, now, now, null);
+        return new Item(Guid.CreateVersion7(now), ownerId, createdBy, null, string.Empty, ItemKind.Folder, 0, null, now, now, null);
     }
 
     public static Item CreateFolder(Item parent, string name, string createdBy, DateTimeOffset now)
@@ -108,16 +106,6 @@ public sealed class Item
     {
         ParentId = parent.Id;
         Name = name;
-    }
-
-    public void Star()
-    {
-        Starred = true;
-    }
-
-    public void Unstar()
-    {
-        Starred = false;
     }
 
     public void Trash(DateTimeOffset now)

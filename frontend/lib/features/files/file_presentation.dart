@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../api/generated/models/breadcrumb.dart';
 import '../../api/generated/models/item_entry.dart';
 import '../../api/generated/models/item_kind.dart';
+import '../../api/generated/models/space_summary.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'file_arrangement.dart';
 
@@ -31,6 +32,11 @@ String kindLabel(ItemEntry entry, AppLocalizations l10n) {
   return extension.isEmpty ? l10n.kindFileUnknown : l10n.kindFile(extension.toUpperCase());
 }
 
-String folderLabel(ItemEntry folder, AppLocalizations l10n) => folder.name.isEmpty ? l10n.myFiles : folder.name;
+String folderLabel(ItemEntry folder, AppLocalizations l10n, {SpaceSummary? space}) =>
+    _nameOrRoot(folder.name, l10n, space);
 
-String breadcrumbLabel(Breadcrumb crumb, AppLocalizations l10n) => crumb.name.isEmpty ? l10n.myFiles : crumb.name;
+String breadcrumbLabel(Breadcrumb crumb, AppLocalizations l10n, {SpaceSummary? space}) =>
+    _nameOrRoot(crumb.name, l10n, space);
+
+String _nameOrRoot(String name, AppLocalizations l10n, SpaceSummary? space) =>
+    name.isNotEmpty ? name : space?.name ?? l10n.myFiles;

@@ -18,6 +18,8 @@ import 'package:guardou/api/generated/models/notification_entry.dart';
 import 'package:guardou/api/generated/models/item_permissions.dart';
 import 'package:guardou/api/generated/models/password_policy.dart';
 import 'package:guardou/api/generated/models/runtime_configuration.dart';
+import 'package:guardou/api/generated/models/space_entry.dart';
+import 'package:guardou/api/generated/models/space_summary.dart';
 import 'package:guardou/api/generated/models/storage_usage.dart';
 import 'package:guardou/api/generated/models/start_page.dart';
 import 'package:guardou/api/generated/models/theme_preference.dart';
@@ -43,6 +45,7 @@ import 'package:guardou/features/preferences/preferences_service.dart';
 import 'package:guardou/features/profile/profile_picture_service.dart';
 import 'package:guardou/features/settings/settings_service.dart';
 import 'package:guardou/features/shares/shares_service.dart';
+import 'package:guardou/features/spaces/spaces_service.dart';
 import 'package:guardou/features/tasks/tasks_service.dart';
 import 'package:guardou/features/trash/trash_service.dart';
 import 'package:guardou/features/users/users_service.dart';
@@ -68,6 +71,8 @@ class MockTasksService extends Mock implements TasksService {}
 class MockSettingsService extends Mock implements SettingsService {}
 
 class MockSharesService extends Mock implements SharesService {}
+
+class MockSpacesService extends Mock implements SpacesService {}
 
 class MockProfilePictureService extends Mock implements ProfilePictureService {}
 
@@ -208,6 +213,7 @@ ItemEntry testEntry(
   bool hasPreview = false,
   bool processing = false,
   String mimeType = 'text/plain',
+  SpaceSummary? space,
 }) {
   final date = modified ?? DateTime.utc(2026, 1, 1);
   return ItemEntry(
@@ -226,7 +232,8 @@ ItemEntry testEntry(
     creator: ItemCreator(id: testUser.id, displayName: testUser.displayName, hasPicture: testUser.hasPicture),
     hasPreview: hasPreview,
     processing: processing,
-    permissions: ItemPermissions(canModify: canModify, canAddChildren: kind == ItemKind.folder),
+    permissions: ItemPermissions(canModify: canModify, canAddChildren: kind == ItemKind.folder, canShare: canModify),
+    space: space,
   );
 }
 
@@ -239,7 +246,14 @@ ItemDetails testFolder(
   List<ItemEntry> items, {
   List<Breadcrumb> ancestors = const [],
   bool shared = false,
-}) => ItemDetails(entry: entry, ancestors: ancestors, items: items, content: null, shared: shared);
+  SpaceSummary? space,
+}) => ItemDetails(entry: entry, ancestors: ancestors, items: items, content: null, shared: shared, space: space);
+
+MockSpacesService stubSpaces({List<SpaceEntry> spaces = const []}) {
+  final service = MockSpacesService();
+  when(service.list).thenAnswer((_) async => spaces);
+  return service;
+}
 
 MockFilesService stubFiles({Map<String, ItemDetails>? folders}) {
   final known = folders ?? {Routes.rootFolderId: testFolder(testRoot, const [])};
@@ -286,6 +300,7 @@ List<Override> serviceOverrides({
   TasksService? tasks,
   SettingsService? settings,
   SharesService? shares,
+  SpacesService? spaces,
   ProfilePictureService? pictures,
   PreferencesService? preferences,
   BrowserFiles? browser,
@@ -307,6 +322,7 @@ List<Override> serviceOverrides({
     tasksServiceProvider.overrideWithValue(tasks ?? MockTasksService()),
     settingsServiceProvider.overrideWithValue(settings ?? MockSettingsService()),
     sharesServiceProvider.overrideWithValue(shares ?? MockSharesService()),
+    spacesServiceProvider.overrideWithValue(spaces ?? stubSpaces()),
     profilePictureServiceProvider.overrideWithValue(pictures ?? MockProfilePictureService()),
     preferencesServiceProvider.overrideWithValue(preferences ?? stubPreferences()),
     browserFilesProvider.overrideWithValue(browser ?? stubBrowser()),

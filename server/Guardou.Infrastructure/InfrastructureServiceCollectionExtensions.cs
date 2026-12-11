@@ -9,6 +9,7 @@ using Guardou.Application.Previews;
 using Guardou.Application.Search;
 using Guardou.Application.Settings;
 using Guardou.Application.Shares;
+using Guardou.Application.Spaces;
 using Guardou.Application.Tasks;
 using Guardou.Application.Quotas;
 using Guardou.Application.Updates;
@@ -86,6 +87,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IDirectShareStore, EfDirectShareStore>();
         services.AddScoped<IShareLookup, EfShareLookup>();
         services.AddScoped<IItemOpenStore, EfItemOpenStore>();
+        services.AddScoped<IItemStarStore, EfItemStarStore>();
+        services.AddScoped<ISpaceStore, EfSpaceStore>();
         services.AddScoped<IUserNames, EfUserNames>();
         services.AddScoped<IUserDirectory, EfUserDirectory>();
         services.AddSingleton<LocalBlobStore>();

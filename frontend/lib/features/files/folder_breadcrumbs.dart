@@ -4,6 +4,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import '../../api/generated/models/breadcrumb.dart';
 import '../../api/generated/models/item_details.dart';
+import '../../api/generated/models/space_summary.dart';
 import '../../app/router/routes.dart';
 import '../../core/layout/window_size_class.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -36,6 +37,8 @@ class FolderBreadcrumbs extends StatelessWidget {
         ? ancestors.sublist(_compactVisibleAncestors)
         : const <Breadcrumb>[];
     final visible = ancestors.take(ancestors.length - collapsed.length);
+    final space = folder.space;
+    String route(Breadcrumb crumb) => space == null ? routeOf(crumb) : Routes.folder(crumb.id);
 
     return Align(
       alignment: AlignmentDirectional.centerStart,
@@ -45,12 +48,16 @@ class FolderBreadcrumbs extends StatelessWidget {
         child: Row(
           children: [
             if (inSharedWithMe) ...[const _SharedWithMeCrumb(), const _Separator()],
+            if (space != null) ...[const _SpacesCrumb(), const _Separator()],
             for (final ancestor in visible) ...[
-              _Crumb(crumb: ancestor, route: routeOf(ancestor), acceptsDrops: acceptsDrops),
+              _Crumb(crumb: ancestor, route: route(ancestor), acceptsDrops: acceptsDrops, space: space),
               const _Separator(),
             ],
-            if (collapsed.isNotEmpty) ...[_CollapsedCrumbs(crumbs: collapsed, routeOf: routeOf), const _Separator()],
-            Text(folderLabel(folder.entry, AppLocalizations.of(context))),
+            if (collapsed.isNotEmpty) ...[
+              _CollapsedCrumbs(crumbs: collapsed, routeOf: route, space: space),
+              const _Separator(),
+            ],
+            Text(folderLabel(folder.entry, AppLocalizations.of(context), space: space)),
           ],
         ),
       ),
@@ -59,15 +66,19 @@ class FolderBreadcrumbs extends StatelessWidget {
 }
 
 class _Crumb extends StatelessWidget {
-  const _Crumb({required this.crumb, required this.route, required this.acceptsDrops});
+  const _Crumb({required this.crumb, required this.route, required this.acceptsDrops, required this.space});
 
   final Breadcrumb crumb;
   final String route;
   final bool acceptsDrops;
+  final SpaceSummary? space;
 
   @override
   Widget build(BuildContext context) {
-    final link = _CrumbLink(label: breadcrumbLabel(crumb, AppLocalizations.of(context)), route: route);
+    final link = _CrumbLink(
+      label: breadcrumbLabel(crumb, AppLocalizations.of(context), space: space),
+      route: route,
+    );
     return acceptsDrops ? FileDropTarget(folderId: crumb.id, enabled: true, child: link) : link;
   }
 }
@@ -78,6 +89,14 @@ class _SharedWithMeCrumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       _CrumbLink(label: AppLocalizations.of(context).navigationSharedWithMe, route: Routes.shared);
+}
+
+class _SpacesCrumb extends StatelessWidget {
+  const _SpacesCrumb();
+
+  @override
+  Widget build(BuildContext context) =>
+      _CrumbLink(label: AppLocalizations.of(context).navigationSpaces, route: Routes.spaces);
 }
 
 class _CrumbLink extends StatelessWidget {
@@ -95,10 +114,11 @@ class _CrumbLink extends StatelessWidget {
 }
 
 class _CollapsedCrumbs extends StatelessWidget {
-  const _CollapsedCrumbs({required this.crumbs, required this.routeOf});
+  const _CollapsedCrumbs({required this.crumbs, required this.routeOf, required this.space});
 
   final List<Breadcrumb> crumbs;
   final String Function(Breadcrumb crumb) routeOf;
+  final SpaceSummary? space;
 
   @override
   Widget build(BuildContext context) {
@@ -113,7 +133,7 @@ class _CollapsedCrumbs extends StatelessWidget {
           MenuItemButton(
             leadingIcon: const Icon(FluentIcons.folder_24_regular),
             onPressed: () => context.go(routeOf(crumb)),
-            child: Text(breadcrumbLabel(crumb, AppLocalizations.of(context))),
+            child: Text(breadcrumbLabel(crumb, AppLocalizations.of(context), space: space)),
           ),
       ],
     );

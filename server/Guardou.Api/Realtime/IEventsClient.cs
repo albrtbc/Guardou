@@ -8,5 +8,7 @@ public interface IEventsClient
 
     Task SharesChanged();
 
+    Task SpacesChanged();
+
     Task NotificationReceived(NotificationEntry notification);
 }

@@ -98,9 +98,20 @@ internal sealed class FakeItemStore : IItemStore
         throw new NotSupportedException();
     }
 
-    public Task<IReadOnlyList<Item>> StarredAsync(string ownerId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<Item>> RootsOfAsync(IReadOnlyCollection<string> ownerIds, CancellationToken cancellationToken)
     {
         throw new NotSupportedException();
+    }
+
+    public Task<IReadOnlyDictionary<string, int>> TrashedCountsAsync(IReadOnlyCollection<string> ownerIds, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException();
+    }
+
+    public async Task<string?> OwnerOfAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await Pass();
+        return _items.GetValueOrDefault(id)?.OwnerId;
     }
 
     public Task<IReadOnlyList<Item>> TrashedAsync(string ownerId, CancellationToken cancellationToken)

@@ -28,8 +28,7 @@ internal sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
         builder.Property(item => item.Trashed).HasConversion<DateTimeOffsetToBinaryConverter>();
         builder.Property<Guid>(Version).IsConcurrencyToken();
 
-        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.OwnerId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.CreatedBy).OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.CreatedBy).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<Item>().WithMany().HasForeignKey(item => item.ParentId).OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(item => new { item.ParentId, item.Name }).IsUnique().HasFilter(ActiveFilter);
@@ -38,7 +37,6 @@ internal sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
         builder.HasIndex(item => new { item.CreatedBy, item.Kind });
         builder.HasIndex(item => item.OwnerId).IsUnique().HasFilter(RootFilter);
         builder.HasIndex(item => new { item.OwnerId, item.Trashed });
-        builder.HasIndex(item => new { item.OwnerId, item.Starred });
         builder.HasIndex(item => item.CopySourceKey).HasFilter(CopyingFilter);
     }
 }

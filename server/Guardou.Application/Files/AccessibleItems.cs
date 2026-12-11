@@ -3,13 +3,13 @@ using Guardou.Domain.Files;
 
 namespace Guardou.Application.Files;
 
-internal sealed class AccessibleItems(IItemStore store, OwnedItems owned, IDirectShareStore shares)
+internal sealed class AccessibleItems(IItemStore store, OwnedItems owned, WritableItems writable, IDirectShareStore shares)
 {
     public async Task<ItemAccess> FindActiveAsync(string userId, string reference, CancellationToken cancellationToken)
     {
         if (reference == OwnedItems.RootAlias)
         {
-            return ItemAccess.Owned(await owned.FindActiveAsync(userId, reference, cancellationToken), userId);
+            return ItemAccess.Writable(await owned.FindActiveAsync(userId, reference, cancellationToken), userId);
         }
 
         return await TryFindActiveAsync(userId, OwnedItems.ParseId(reference), cancellationToken)
@@ -18,8 +18,8 @@ internal sealed class AccessibleItems(IItemStore store, OwnedItems owned, IDirec
 
     public async Task<ItemAccess?> TryFindActiveAsync(string userId, Guid id, CancellationToken cancellationToken)
     {
-        ItemPath? path = await owned.TryFindActiveAsync(userId, id, cancellationToken);
-        return path is not null ? ItemAccess.Owned(path, userId) : await TryFindSharedAsync(userId, id, cancellationToken);
+        ItemPath? path = await writable.TryFindActiveAsync(userId, id, cancellationToken);
+        return path is not null ? ItemAccess.Writable(path, userId) : await TryFindSharedAsync(userId, id, cancellationToken);
     }
 
     public async Task<ItemAccess> FindActiveFolderAsync(string userId, string reference, CancellationToken cancellationToken)

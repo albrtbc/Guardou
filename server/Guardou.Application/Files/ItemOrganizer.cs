@@ -7,7 +7,7 @@ namespace Guardou.Application.Files;
 public sealed class ItemOrganizer
 {
     private readonly IItemStore _store;
-    private readonly OwnedItems _items;
+    private readonly WritableItems _items;
     private readonly ItemPlacement _placement;
     private readonly ItemTree _tree;
     private readonly ItemEntryFactory _entries;
@@ -19,7 +19,7 @@ public sealed class ItemOrganizer
 
     internal ItemOrganizer(
         IItemStore store,
-        OwnedItems items,
+        WritableItems items,
         ItemPlacement placement,
         ItemTree tree,
         ItemEntryFactory entries,
@@ -41,32 +41,32 @@ public sealed class ItemOrganizer
         _time = time;
     }
 
-    public async Task<ItemEntry> CreateFolderAsync(string ownerId, string parentId, string name, CancellationToken cancellationToken)
+    public async Task<ItemEntry> CreateFolderAsync(string userId, string parentId, string name, CancellationToken cancellationToken)
     {
         Item folder;
-        SemaphoreSlim ownerLock = _moveLocks.For(ownerId);
-        await ownerLock.WaitAsync(cancellationToken);
+        SemaphoreSlim treeLock = await _moveLocks.ForTreeAsync(_store, userId, parentId, cancellationToken);
+        await treeLock.WaitAsync(cancellationToken);
         try
         {
-            ItemPath parent = await _items.FindActiveFolderAsync(ownerId, parentId, cancellationToken);
+            ItemPath parent = await _items.FindActiveFolderAsync(userId, parentId, cancellationToken);
             FolderDepth.EnsureWithin(parent.Ancestors.Count + 1);
             string validName = ItemPlacement.ValidName(name);
             await _placement.ResolveNameAsync(parent.Item, validName, ConflictPolicy.Fail, null, cancellationToken);
-            folder = Item.CreateFolder(parent.Item, validName, ownerId, _time.GetUtcNow());
+            folder = Item.CreateFolder(parent.Item, validName, userId, _time.GetUtcNow());
             _store.Add(folder);
             await _store.SaveAsync(cancellationToken);
         }
         finally
         {
-            ownerLock.Release();
+            treeLock.Release();
         }
 
-        return await _entries.CreateAsync(folder, ownerId, cancellationToken);
+        return await _entries.CreateAsync(folder, userId, cancellationToken);
     }
 
-    public async Task<ItemEntry> RenameAsync(string ownerId, string id, string name, CancellationToken cancellationToken)
+    public async Task<ItemEntry> RenameAsync(string userId, string id, string name, CancellationToken cancellationToken)
     {
-        ItemPath path = await _items.FindModifiableAsync(ownerId, id, cancellationToken);
+        ItemPath path = await _items.FindModifiableAsync(userId, id, cancellationToken);
         Item item = path.Item;
         Item parent = path.Ancestors[^1];
         string validName = ItemPlacement.ValidName(name);
@@ -77,46 +77,51 @@ public sealed class ItemOrganizer
             await _store.SaveAsync(cancellationToken);
         }
 
-        return await _entries.CreateAsync(item, ownerId, cancellationToken);
+        return await _entries.CreateAsync(item, userId, cancellationToken);
     }
 
     public async Task<ItemEntry?> MoveAsync(
-        string ownerId,
+        string userId,
         string id,
         string destinationId,
         ConflictPolicy conflict,
         CancellationToken cancellationToken)
     {
         Item? item;
-        SemaphoreSlim ownerLock = _moveLocks.For(ownerId);
-        await ownerLock.WaitAsync(cancellationToken);
+        SemaphoreSlim treeLock = await _moveLocks.ForTreeAsync(_store, userId, id, cancellationToken);
+        await treeLock.WaitAsync(cancellationToken);
         try
         {
             item = await _transactions.RunAsync(
-                () => PlaceMovedAsync(ownerId, id, destinationId, conflict, cancellationToken),
+                () => PlaceMovedAsync(userId, id, destinationId, conflict, cancellationToken),
                 cancellationToken);
         }
         finally
         {
-            ownerLock.Release();
+            treeLock.Release();
         }
 
-        return item is null ? null : await _entries.CreateAsync(item, ownerId, cancellationToken);
+        return item is null ? null : await _entries.CreateAsync(item, userId, cancellationToken);
     }
 
     private async Task<Item?> PlaceMovedAsync(
-        string ownerId,
+        string userId,
         string id,
         string destinationId,
         ConflictPolicy conflict,
         CancellationToken cancellationToken)
     {
-        ItemPath source = await _items.FindModifiableAsync(ownerId, id, cancellationToken);
-        ItemPath destination = await _items.FindActiveFolderAsync(ownerId, destinationId, cancellationToken);
+        ItemPath source = await _items.FindModifiableAsync(userId, id, cancellationToken);
+        ItemPath destination = await _items.FindActiveFolderAsync(userId, destinationId, cancellationToken);
         Item item = source.Item;
         if (destination.Contains(item.Id))
         {
             throw new InvalidItemRequestException("A folder cannot move into itself.");
+        }
+
+        if (destination.Item.OwnerId != item.OwnerId)
+        {
+            throw new InvalidItemRequestException("An item cannot move to the files of a different owner. Copy it.");
         }
 
         if (item.ParentId == destination.Item.Id)
@@ -143,14 +148,14 @@ public sealed class ItemOrganizer
     }
 
     public async Task<ItemEntry?> CopyAsync(
-        string ownerId,
+        string userId,
         string id,
         string destinationId,
         ConflictPolicy conflict,
         CancellationToken cancellationToken)
     {
-        ItemPath source = await _items.FindModifiableAsync(ownerId, id, cancellationToken);
-        ItemPath destination = await _items.FindActiveFolderAsync(ownerId, destinationId, cancellationToken);
+        ItemPath source = await _items.FindModifiableAsync(userId, id, cancellationToken);
+        ItemPath destination = await _items.FindActiveFolderAsync(userId, destinationId, cancellationToken);
         if (destination.Contains(source.Item.Id))
         {
             throw new InvalidItemRequestException("A folder cannot copy into itself.");
@@ -160,9 +165,9 @@ public sealed class ItemOrganizer
         FolderDepth.EnsureWithin(destination.Ancestors.Count + 1 + ItemTree.DeepestFolderLevel(nodes));
         long size = nodes.Sum(node => node.Item.Size);
         IReadOnlyList<Item>? copies = await _reservations.ReserveAsync(
-            ownerId,
+            destination.Item.OwnerId,
             size,
-            () => PlaceCopyAsync(source, destination.Item, conflict, ownerId, cancellationToken),
+            () => PlaceCopyAsync(source, destination.Item, conflict, userId, cancellationToken),
             cancellationToken);
         if (copies is null)
         {
@@ -170,7 +175,7 @@ public sealed class ItemOrganizer
         }
 
         await _copies.EnqueueAsync(copies, cancellationToken);
-        return await _entries.CreateAsync(copies[0], ownerId, cancellationToken);
+        return await _entries.CreateAsync(copies[0], userId, cancellationToken);
     }
 
     private async Task<IReadOnlyList<Item>?> PlaceCopyAsync(
@@ -210,16 +215,16 @@ public sealed class ItemOrganizer
     private Item CopyItem(Item source, Item parent, string name, CopyContext context)
     {
         Item copy = source.StorageKey is { } storageKey
-            ? Item.CreateCopy(parent, NewFile(source, name), source.CopySourceKey ?? storageKey, context.CreatedBy, context.Now)
+            ? Item.CreateCopy(parent, NewFile(source, parent, name), source.CopySourceKey ?? storageKey, context.CreatedBy, context.Now)
             : Item.CreateFolder(parent, name, context.CreatedBy, context.Now);
         _store.Add(copy);
         return copy;
     }
 
-    private static StoredFile NewFile(Item source, string name)
+    private static StoredFile NewFile(Item source, Item parent, string name)
     {
         Guid id = Guid.CreateVersion7();
-        return new StoredFile(id, name, source.Size, StorageKey.For(source.OwnerId, id, name, source.Modified), source.Modified);
+        return new StoredFile(id, name, source.Size, StorageKey.For(parent.OwnerId, id, name, source.Modified), source.Modified);
     }
 
     private sealed record CopyContext(string CreatedBy, DateTimeOffset Now);

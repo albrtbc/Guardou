@@ -24,6 +24,8 @@ import '../files/item_marks.dart';
 import '../files/selection.dart';
 import '../files/selection_controller.dart';
 import '../files/selection_toolbar.dart';
+import '../spaces/spaces_controller.dart';
+import 'space_trashes.dart';
 import 'trash_controller.dart';
 
 enum TrashAction {
@@ -46,9 +48,14 @@ enum TrashAction {
 }
 
 class TrashPage extends ConsumerStatefulWidget {
-  const TrashPage({super.key});
+  const TrashPage({super.key, this.spaceId});
 
-  static const selectionScope = Routes.trash;
+  final String? spaceId;
+
+  String get selectionScope => switch (spaceId) {
+    final id? => Routes.spaceTrash(id),
+    null => Routes.trash,
+  };
 
   @override
   ConsumerState<TrashPage> createState() => _TrashPageState();
@@ -57,12 +64,12 @@ class TrashPage extends ConsumerStatefulWidget {
 class _TrashPageState extends ConsumerState<TrashPage> {
   final _keys = ItemKeyRegistry();
 
-  SelectionController get _selection => ref.read(selectionControllerProvider(TrashPage.selectionScope).notifier);
+  SelectionController get _selection => ref.read(selectionControllerProvider(widget.selectionScope).notifier);
 
   @override
   void initState() {
     super.initState();
-    ref.listenManual(trashControllerProvider, (_, next) {
+    ref.listenManual(trashControllerProvider(widget.spaceId), (_, next) {
       if (next.value case final entries?) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
@@ -76,7 +83,7 @@ class _TrashPageState extends ConsumerState<TrashPage> {
   Future<void> _perform(TrashAction action, List<String> ids) => action.perform(FileActions(context), ids);
 
   List<String> _targetsFor(ItemEntry entry) {
-    final selection = ref.read(selectionControllerProvider(TrashPage.selectionScope));
+    final selection = ref.read(selectionControllerProvider(widget.selectionScope));
     if (selection.contains(entry.id)) {
       return selection.ids.toList();
     }
@@ -142,15 +149,22 @@ class _TrashPageState extends ConsumerState<TrashPage> {
     source: ref.read(filesServiceProvider),
   );
 
+  String _title(AppLocalizations l10n) => switch (widget.spaceId) {
+    final id? => l10n.spaceTrashTitle(ref.watch(spaceProvider(id))?.name ?? l10n.navigationSpaces),
+    null => l10n.navigationTrash,
+  };
+
   Widget _header(List<TrashEntry> entries, Selection selection) {
     final l10n = AppLocalizations.of(context);
     if (selection.isEmpty) {
       return PageHeader(
         child: Row(
           children: [
-            Expanded(child: Text(l10n.navigationTrash)),
+            Expanded(child: Text(_title(l10n))),
             TextButton.icon(
-              onPressed: entries.isEmpty ? null : () => unawaited(FileActions(context).emptyTrash()),
+              onPressed: entries.isEmpty
+                  ? null
+                  : () => unawaited(FileActions(context).emptyTrash(spaceId: widget.spaceId)),
               icon: const Icon(FluentIcons.delete_24_regular, size: 18),
               label: Text(l10n.emptyTrash),
             ),
@@ -220,21 +234,22 @@ class _TrashPageState extends ConsumerState<TrashPage> {
 
   @override
   Widget build(BuildContext context) {
-    final trash = ref.watch(trashControllerProvider);
-    final selection = ref.watch(selectionControllerProvider(TrashPage.selectionScope));
+    final trash = ref.watch(trashControllerProvider(widget.spaceId));
+    final selection = ref.watch(selectionControllerProvider(widget.selectionScope));
     final entries = trash.value ?? const <TrashEntry>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _header(entries, selection),
+        if (widget.spaceId == null) const SpaceTrashes(),
         Expanded(
           child: switch (trash) {
             AsyncValue(hasValue: true) => _list(entries, selection),
             AsyncValue(:final error?) => FolderErrorView(
               isRoot: true,
               error: error,
-              onRetry: () => ref.invalidate(trashControllerProvider),
+              onRetry: () => ref.invalidate(trashControllerProvider(widget.spaceId)),
             ),
             _ => Center(child: CircularProgressIndicator(semanticsLabel: AppLocalizations.of(context).loading)),
           },
