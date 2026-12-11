@@ -37,6 +37,14 @@ internal sealed class EfUploadStore(AppDbContext context) : IUploadStore
         return await Uploads.Where(upload => upload.LastWrite <= time).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Upload>> IntoTreeAsync(string treeOwnerId, string? uploaderId, CancellationToken cancellationToken)
+    {
+        return await Uploads
+            .Where(upload => (uploaderId == null || upload.OwnerId == uploaderId)
+                && context.Set<Item>().Any(item => item.Id == upload.FolderId && item.OwnerId == treeOwnerId))
+            .ToListAsync(cancellationToken);
+    }
+
     public void Add(Upload upload)
     {
         Uploads.Add(upload);

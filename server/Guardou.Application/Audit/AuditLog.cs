@@ -158,6 +158,26 @@ public sealed partial class AuditLog
         LogDirectShareRemoved(ActorId, ClientIp, item, recipientId);
     }
 
+    public void SpaceCreated(string spaceId)
+    {
+        LogSpaceCreated(ActorId, ClientIp, spaceId);
+    }
+
+    public void SpaceDeleted(string spaceId, string ownerId)
+    {
+        LogSpaceDeleted(ActorId, ClientIp, spaceId, ownerId);
+    }
+
+    public void SpaceMemberAdded(string spaceId, string memberId)
+    {
+        LogSpaceMemberAdded(ActorId, ClientIp, spaceId, memberId);
+    }
+
+    public void SpaceMemberRemoved(string spaceId, string memberId)
+    {
+        LogSpaceMemberRemoved(ActorId, ClientIp, spaceId, memberId);
+    }
+
     // Previews and creator pictures are fetched in bursts while a shared page renders or polls, so they stay at Debug.
     // The actor is null for an anonymous visitor and set when a signed-in user opens a link.
     public void SharedItemAccessed(Guid shareId, Guid itemId, ShareAccessKind action)
@@ -265,6 +285,18 @@ public sealed partial class AuditLog
 
     [LoggerMessage(EventId = 9041, EventName = "SharedImageServed", Level = LogLevel.Debug, Message = "Share {ShareId} item {ItemId} accessed ({Action}) from {ClientIp}, actor {ActorId}.")]
     private partial void LogSharedImageServed(string? actorId, Guid shareId, string itemId, ShareAccessKind action, string? clientIp);
+
+    [LoggerMessage(EventId = 9060, EventName = "SpaceCreated", Level = LogLevel.Information, Message = "Space {SpaceId} was created by {ActorId} from {ClientIp}.")]
+    private partial void LogSpaceCreated(string? actorId, string? clientIp, string spaceId);
+
+    [LoggerMessage(EventId = 9061, EventName = "SpaceDeleted", Level = LogLevel.Information, Message = "Space {SpaceId} of user {OwnerId} was deleted by {ActorId} from {ClientIp}.")]
+    private partial void LogSpaceDeleted(string? actorId, string? clientIp, string spaceId, string ownerId);
+
+    [LoggerMessage(EventId = 9062, EventName = "SpaceMemberAdded", Level = LogLevel.Information, Message = "User {MemberId} was added to space {SpaceId} by {ActorId} from {ClientIp}.")]
+    private partial void LogSpaceMemberAdded(string? actorId, string? clientIp, string spaceId, string memberId);
+
+    [LoggerMessage(EventId = 9063, EventName = "SpaceMemberRemoved", Level = LogLevel.Information, Message = "User {MemberId} was removed from space {SpaceId} by {ActorId} from {ClientIp}.")]
+    private partial void LogSpaceMemberRemoved(string? actorId, string? clientIp, string spaceId, string memberId);
 
     [LoggerMessage(EventId = 9050, EventName = "TokenRefreshRefused", Level = LogLevel.Warning, Message = "A token refresh for user {UserId} was refused from {ClientIp}.")]
     private partial void LogTokenRefreshRefused(string? userId, string? clientIp);

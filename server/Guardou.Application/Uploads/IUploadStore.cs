@@ -14,6 +14,8 @@ public interface IUploadStore
 
     Task<IReadOnlyList<Upload>> LastWrittenBeforeAsync(DateTimeOffset time, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Upload>> IntoTreeAsync(string treeOwnerId, string? uploaderId, CancellationToken cancellationToken);
+
     void Add(Upload upload);
 
     void Remove(Upload upload);

@@ -4,6 +4,7 @@ using Guardou.Api.Models;
 using Guardou.Application.Audit;
 using Guardou.Application.Files;
 using Guardou.Application.Shares;
+using Guardou.Application.Spaces;
 using Guardou.Application.Users;
 using Guardou.Domain.Authentication;
 using Guardou.Domain.Settings;
@@ -297,6 +298,50 @@ public sealed class AuditTrailTests : SignedInTests
         Assert.Equal([9032, 9033], Audit.Select(log => log.EventId.Id));
         Assert.All(Audit, log => Assert.Equal(file.Id, log.Properties["ItemId"]));
         Assert.All(Audit, log => Assert.Equal(bobId, log.Properties["RecipientId"]));
+    }
+
+    [Fact]
+    public async Task LogsSpacesAndTheirMembersWithTheActor()
+    {
+        string adminId = (await Client.FindUserAsync(TestServerFactory.AdminUsername)).Id;
+        string bobId = (await Client.FindUserAsync(BobUsername)).Id;
+        using HttpClient bob = await SignInAsBobAsync();
+        _logs.Clear();
+
+        SpaceEntry space = await Client.CreateSpaceEntryAsync("Family");
+        await Client.AddMemberAsync(space.Id, bobId);
+        await Client.AddMemberAsync(space.Id, bobId);
+        await bob.RemoveMemberAsync(space.Id, bobId);
+        await Client.AddMemberAsync(space.Id, bobId);
+        await Client.RemoveMemberAsync(space.Id, bobId);
+        await Client.DeleteAsync($"/api/spaces/{space.Id}", CancellationToken);
+
+        IReadOnlyList<CapturedLog> events = AuditEvents(9060, 9069).ToList();
+        Assert.Equal([9060, 9062, 9063, 9062, 9063, 9061], events.Select(log => log.EventId.Id));
+        Assert.Equal([adminId, adminId, bobId, adminId, adminId, adminId], events.Select(log => (string?)log.Properties["ActorId"]));
+        Assert.All(events, log => Assert.Equal(space.Id, log.Properties["SpaceId"]));
+        Assert.All(events.Where(log => log.EventId.Id is 9062 or 9063), log => Assert.Equal(bobId, log.Properties["MemberId"]));
+        Assert.Equal(adminId, events[^1].Properties["OwnerId"]);
+    }
+
+    [Fact]
+    public async Task LogsTheSpacesDeletedWithTheirOwner()
+    {
+        string adminId = (await Client.FindUserAsync(TestServerFactory.AdminUsername)).Id;
+        string bobId = (await Client.FindUserAsync(BobUsername)).Id;
+        using (HttpClient bob = await SignInAsBobAsync())
+        {
+            await bob.CreateSpaceEntryAsync("Bob space");
+        }
+
+        _logs.Clear();
+
+        (await Client.DeleteUserAsync(bobId)).EnsureSuccessStatusCode();
+
+        CapturedLog log = Assert.Single(AuditEvents(9061, 9061));
+        Assert.Equal(adminId, log.Properties["ActorId"]);
+        Assert.Equal(bobId, log.Properties["OwnerId"]);
+        Assert.Equal([9061, 9012], AuditEvents(9012, 9061).Where(log => log.EventId.Id is 9061 or 9012).Select(log => log.EventId.Id));
     }
 
     [Fact]

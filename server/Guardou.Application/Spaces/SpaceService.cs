@@ -1,6 +1,8 @@
+using Guardou.Application.Audit;
 using Guardou.Application.Files;
 using Guardou.Application.Persistence;
 using Guardou.Application.Realtime;
+using Guardou.Application.Uploads;
 using Guardou.Application.Users;
 using Guardou.Domain.Files;
 using Guardou.Domain.Spaces;
@@ -17,6 +19,8 @@ public sealed class SpaceService
     private readonly SpaceRemover _remover;
     private readonly IRealtimeEvents _events;
     private readonly IWriteTransactions _transactions;
+    private readonly UploadCleanup _uploads;
+    private readonly AuditLog _audit;
     private readonly TimeProvider _time;
 
     internal SpaceService(
@@ -28,6 +32,8 @@ public sealed class SpaceService
         SpaceRemover remover,
         IRealtimeEvents events,
         IWriteTransactions transactions,
+        UploadCleanup uploads,
+        AuditLog audit,
         TimeProvider time)
     {
         _spaces = spaces;
@@ -38,6 +44,8 @@ public sealed class SpaceService
         _remover = remover;
         _events = events;
         _transactions = transactions;
+        _uploads = uploads;
+        _audit = audit;
         _time = time;
     }
 
@@ -65,6 +73,7 @@ public sealed class SpaceService
                 return space;
             },
             cancellationToken);
+        _audit.SpaceCreated(space.Id);
         return await ChangedAsync(space, space.UserIds(), userId, cancellationToken);
     }
 
@@ -94,8 +103,14 @@ public sealed class SpaceService
             throw new InvalidSpaceRequestException("The owner is already in the space.");
         }
 
+        bool added = !space.HasAccess(memberId);
         space.AddMember(memberId, _time.GetUtcNow());
         await _spaces.SaveAsync(cancellationToken);
+        if (added)
+        {
+            _audit.SpaceMemberAdded(space.Id, memberId);
+        }
+
         return await ChangedAsync(space, space.UserIds(), userId, cancellationToken);
     }
 
@@ -113,8 +128,15 @@ public sealed class SpaceService
         }
 
         IReadOnlyList<string> userIds = space.UserIds();
+        bool removed = space.IsMember(memberId);
         space.RemoveMember(memberId);
         await _spaces.SaveAsync(cancellationToken);
+        if (removed)
+        {
+            _audit.SpaceMemberRemoved(space.Id, memberId);
+            await _uploads.RemoveIntoTreeAsync(space.Id, memberId, cancellationToken);
+        }
+
         await SpaceEvents.ChangedAsync(_events, userIds, cancellationToken);
     }
 

@@ -27,4 +27,15 @@ public sealed class UploadCleanup
 
         await _uploads.SaveAsync(cancellationToken);
     }
+
+    public async Task RemoveIntoTreeAsync(string treeOwnerId, string? uploaderId, CancellationToken cancellationToken)
+    {
+        foreach (Upload upload in await _uploads.IntoTreeAsync(treeOwnerId, uploaderId, cancellationToken))
+        {
+            await _content.DeleteAsync(upload.Id, cancellationToken);
+            _uploads.Remove(upload);
+        }
+
+        await _uploads.SaveAsync(cancellationToken);
+    }
 }

@@ -4,7 +4,10 @@ using Guardou.Api.Models;
 using Guardou.Application.Files;
 using Guardou.Application.Quotas;
 using Guardou.Application.Spaces;
+using Guardou.Application.Uploads;
 using Guardou.Application.Users;
+using Guardou.Infrastructure.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Guardou.IntegrationTests;
 
@@ -260,6 +263,39 @@ public sealed class SpacesTests : SignedInTests
         Assert.Empty(await Client.ListSpacesAsync());
         Assert.Equal(HttpStatusCode.NotFound, update.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, delete.StatusCode);
+    }
+
+    [Fact]
+    public async Task RemovingAMemberCancelsTheirUploadsIntoTheSpace()
+    {
+        SpaceEntry space = await CreateSharedSpaceAsync();
+        using HttpClient bob = await SignInAsBobAsync();
+        UploadSession intoSpace = await bob.StartUploadSessionAsync(space.Root.Id, "big.bin", 1000);
+        UploadSession own = await bob.StartUploadSessionAsync(ItemsApi.Root, "own.bin", 1000);
+        UploadSession owners = await Client.StartUploadSessionAsync(space.Root.Id, "owner.bin", 1000);
+
+        (await Client.RemoveMemberAsync(space.Id, (await Client.FindUserAsync(BobUsername)).Id)).EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetUploadInfoAsync(intoSpace.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.WriteUploadAsync(intoSpace.Id, 0, new byte[10])).StatusCode);
+        Assert.True((await bob.GetUploadInfoAsync(own.Id)).IsSuccessStatusCode);
+        Assert.True((await Client.GetUploadInfoAsync(owners.Id)).IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task DeletingASpaceCancelsTheUploadsIntoIt()
+    {
+        SpaceEntry space = await CreateSharedSpaceAsync();
+        using HttpClient bob = await SignInAsBobAsync();
+        UploadSession upload = await bob.StartUploadSessionAsync(space.Root.Id, "big.bin", 1000);
+        (await bob.WriteUploadAsync(upload.Id, 0, new byte[10])).EnsureSuccessStatusCode();
+        string content = Path.Combine(Factory.Services.GetRequiredService<StoragePaths>().UploadsDirectory, upload.Id);
+        Assert.True(File.Exists(content));
+
+        (await Client.DeleteAsync($"/api/spaces/{space.Id}", CancellationToken)).EnsureSuccessStatusCode();
+
+        Assert.False(File.Exists(content));
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetUploadInfoAsync(upload.Id)).StatusCode);
     }
 
     private async Task<SpaceEntry> CreateSharedSpaceAsync()
