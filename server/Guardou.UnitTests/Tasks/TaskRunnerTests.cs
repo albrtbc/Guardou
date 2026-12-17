@@ -1,10 +1,15 @@
 using Guardou.Application.Tasks;
 using Guardou.Domain.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Guardou.UnitTests.Tasks;
 
-public sealed class TaskRunnerTests
+public sealed class TaskRunnerTests : IDisposable
 {
+    private ServiceProvider? _provider;
+
+    public void Dispose() => _provider?.Dispose();
+
     private static readonly DateTimeOffset Now = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
 
     private readonly FakeTaskStore _store = new();
@@ -123,7 +128,14 @@ public sealed class TaskRunnerTests
 
     private TaskRunner RunnerOf(params ITaskHandler[] handlers)
     {
-        return new TaskRunner(_store, handlers, _signal, TimeProvider.System);
+        IServiceCollection services = new ServiceCollection();
+        foreach (ITaskHandler handler in handlers)
+        {
+            services.AddSingleton(handler);
+        }
+
+        _provider = services.BuildServiceProvider();
+        return new TaskRunner(_store, _provider.GetRequiredService<IServiceScopeFactory>(), _signal, TimeProvider.System);
     }
 
     private sealed class ScriptedHandler(Func<CancellationToken, Task> script) : ITaskHandler

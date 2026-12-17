@@ -8,6 +8,8 @@ namespace Guardou.Application.Files;
 
 internal sealed class CopyTaskHandler(
     IItemStore items,
+    IBlobCatalog catalog,
+    BlobLocks locks,
     IBlobStore blobs,
     ContentKeys keys,
     BlobSettlement settlement,
@@ -18,29 +20,59 @@ internal sealed class CopyTaskHandler(
 
     public async Task ExecuteAsync(QueuedTask task, CancellationToken cancellationToken)
     {
-        if (await items.FindAnyAsync(task.ItemId, cancellationToken) is not { CopySourceKey: { } sourceKey, StorageKey: { } key } copy)
+        while (await catalog.ReferenceAsync(task.ItemId, cancellationToken) is { Source: { } sourceKey } reference)
         {
+            using IDisposable lease = await locks.AcquireAsync(reference, cancellationToken);
+            if (await catalog.ReferenceAsync(task.ItemId, cancellationToken) != reference)
+            {
+                continue;
+            }
+
+            await CopyAsync(task.ItemId, sourceKey, reference.Key, reference.Size, cancellationToken);
             return;
         }
+    }
 
+    private async Task CopyAsync(Guid itemId, string sourceKey, string key, long size, CancellationToken cancellationToken)
+    {
         if (!blobs.Exists(sourceKey))
         {
-            await TrashAsync(copy, cancellationToken);
+            if (blobs.Exists(key))
+            {
+                throw new InvalidDataException("Cannot verify the completed copy without its source.");
+            }
+
+            if (await items.FindAnyAsync(itemId, cancellationToken) is { } copy)
+            {
+                await TrashAsync(copy, cancellationToken);
+            }
+
             return;
         }
 
         StoredBlob source = await keys.BlobAsync(sourceKey, cancellationToken);
         StoredBlob target = await keys.BlobAsync(key, cancellationToken);
-        byte[] hash = await settlement.HashAsync(source, target.Encryption, cancellationToken);
-        IReadOnlyList<Item> copies = await settlement.TryLinkAsync(key, hash, cancellationToken)
-            ?? await WriteAsync(source, target, hash, cancellationToken);
-        await previews.EnqueueAsync(copies, TaskPriority.Normal, cancellationToken);
-    }
+        byte[] hash = await settlement.HashAsync(source, target.Encryption, size, cancellationToken);
+        IReadOnlyList<Item>? copies = null;
+        if (blobs.Exists(key))
+        {
+            byte[] existing = await settlement.HashAsync(target, target.Encryption, size, cancellationToken);
+            if (!hash.AsSpan().SequenceEqual(existing))
+            {
+                throw new InvalidDataException("The stored copy does not match its source.");
+            }
+        }
+        else
+        {
+            copies = await settlement.TryLinkAsync(key, hash, cancellationToken);
+            if (copies is null)
+            {
+                await blobs.CopyAsync(source, target, cancellationToken);
+            }
+        }
 
-    private async Task<IReadOnlyList<Item>> WriteAsync(StoredBlob source, StoredBlob target, byte[] hash, CancellationToken cancellationToken)
-    {
-        await blobs.CopyAsync(source, target, cancellationToken);
-        return await settlement.SettleAsync(target.Key, hash, cancellationToken);
+        copies ??= await settlement.SettleAsync(key, hash, cancellationToken);
+        await previews.EnqueueAsync(copies, TaskPriority.Normal, cancellationToken);
     }
 
     private async Task TrashAsync(Item copy, CancellationToken cancellationToken)

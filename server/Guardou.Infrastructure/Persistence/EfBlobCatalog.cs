@@ -1,14 +1,52 @@
 using Guardou.Application.Files;
 using Guardou.Domain.Files;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Guardou.Infrastructure.Persistence;
 
-internal sealed class EfBlobCatalog(AppDbContext context) : IBlobCatalog
+internal sealed partial class EfBlobCatalog(AppDbContext context, IServiceScopeFactory scopes, ILogger<EfBlobCatalog> logger) : IBlobCatalog
 {
     private DbSet<Blob> Blobs => context.Set<Blob>();
 
     private DbSet<Item> Items => context.Set<Item>();
+
+    public async Task<bool> CanDiscardAsync(string key)
+    {
+        try
+        {
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+            await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+            AppDbContext fresh = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            return !await fresh.Set<Blob>().AnyAsync(blob => blob.Key == key, timeout.Token)
+                && !await fresh.Set<Item>().AnyAsync(item => item.StorageKey == key || item.CopySourceKey == key, timeout.Token);
+        }
+        catch (Exception)
+        {
+            LogVerificationFailed();
+            return false;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not verify an upload after a failed transaction. Its file was retained.")]
+    private partial void LogVerificationFailed();
+
+    public Task<BlobReference?> ReferenceAsync(Guid itemId, CancellationToken cancellationToken)
+    {
+        return Items.Where(item => item.Id == itemId && item.StorageKey != null)
+            .Select(item => new BlobReference(item.StorageKey!, item.CopySourceKey, item.Size))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task RedirectSourcesAsync(string oldKey, string newKey, CancellationToken cancellationToken)
+    {
+        Guid version = Guid.NewGuid();
+        await Items.Where(item => item.CopySourceKey == oldKey)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.CopySourceKey, newKey)
+                .SetProperty(item => EF.Property<Guid>(item, ItemConfiguration.Version), version), cancellationToken);
+    }
 
     public async Task<bool> ContainsAllAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {

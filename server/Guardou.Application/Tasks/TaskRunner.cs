@@ -1,18 +1,19 @@
 using Guardou.Domain.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Guardou.Application.Tasks;
 
 public sealed class TaskRunner
 {
     private readonly ITaskStore _store;
-    private readonly Dictionary<TaskKind, ITaskHandler> _handlers;
+    private readonly IServiceScopeFactory _scopes;
     private readonly TaskSignal _signal;
     private readonly TimeProvider _time;
 
-    internal TaskRunner(ITaskStore store, IEnumerable<ITaskHandler> handlers, TaskSignal signal, TimeProvider time)
+    internal TaskRunner(ITaskStore store, IServiceScopeFactory scopes, TaskSignal signal, TimeProvider time)
     {
         _store = store;
-        _handlers = handlers.ToDictionary(handler => handler.Kind);
+        _scopes = scopes;
         _signal = signal;
         _time = time;
     }
@@ -39,7 +40,9 @@ public sealed class TaskRunner
 
         try
         {
-            await _handlers[task.Kind].ExecuteAsync(task, cancellationToken);
+            await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
+            ITaskHandler handler = scope.ServiceProvider.GetServices<ITaskHandler>().Single(candidate => candidate.Kind == task.Kind);
+            await handler.ExecuteAsync(task, cancellationToken);
             _store.Remove(task);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)

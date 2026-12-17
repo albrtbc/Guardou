@@ -6,7 +6,7 @@ using Guardou.Domain.Tasks;
 namespace Guardou.Application.Files;
 
 internal sealed class DeduplicationTaskHandler(
-    IItemStore items,
+    BlobLocks locks,
     IBlobCatalog catalog,
     IBlobStore blobs,
     ContentKeys keys,
@@ -16,7 +16,14 @@ internal sealed class DeduplicationTaskHandler(
 
     public async Task ExecuteAsync(QueuedTask task, CancellationToken cancellationToken)
     {
-        if (await items.FindAnyAsync(task.ItemId, cancellationToken) is not { IsCopying: false, StorageKey: { } key }
+        if (await catalog.ReferenceAsync(task.ItemId, cancellationToken) is not { Source: null } reference)
+        {
+            return;
+        }
+
+        using IDisposable lease = await locks.AcquireAsync(reference, cancellationToken);
+        string key = reference.Key;
+        if (await catalog.ReferenceAsync(task.ItemId, cancellationToken) != reference
             || await catalog.FindAsync(key, cancellationToken) is not { Hash: null }
             || !blobs.Exists(key))
         {
@@ -26,7 +33,7 @@ internal sealed class DeduplicationTaskHandler(
         try
         {
             StoredBlob blob = await keys.BlobAsync(key, cancellationToken);
-            await settlement.SettleAsync(key, await settlement.HashAsync(blob, blob.Encryption, cancellationToken), cancellationToken);
+            await settlement.SettleAsync(key, await settlement.HashAsync(blob, blob.Encryption, reference.Size, cancellationToken), cancellationToken);
         }
         catch (SpaceLockedException)
         {

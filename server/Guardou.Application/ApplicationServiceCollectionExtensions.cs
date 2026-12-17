@@ -36,6 +36,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton<StorageQuotaLocks>();
         services.AddSingleton<StorageWrites>();
         services.AddSingleton<ItemMoveLocks>();
+        services.AddSingleton<BlobLocks>();
         services.AddSingleton(ArchiveLimits.Default);
         services.AddSingleton(_ => ArchiveSlots.WithDefaultCapacity());
         AddSingletonWithInternalConstructor<SpaceKeyRing>(services);

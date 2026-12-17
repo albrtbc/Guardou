@@ -152,7 +152,7 @@ public sealed class UploadCompleter
         }
         catch
         {
-            if (written is not null)
+            if (written is not null && await _catalog.CanDiscardAsync(written))
             {
                 _blobs.Delete(written);
             }

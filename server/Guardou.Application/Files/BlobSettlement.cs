@@ -10,9 +10,14 @@ internal sealed class BlobSettlement(
     IContentHasher hasher,
     IWriteTransactions transactions)
 {
-    public async Task<byte[]> HashAsync(StoredBlob source, ContentKey? encryption, CancellationToken cancellationToken)
+    public async Task<byte[]> HashAsync(StoredBlob source, ContentKey? encryption, long size, CancellationToken cancellationToken)
     {
         await using Stream content = blobs.OpenRead(source);
+        if (content.Length != size)
+        {
+            throw new InvalidDataException("The stored file has an unexpected length.");
+        }
+
         return await hasher.HashAsync(content, encryption, cancellationToken);
     }
 
@@ -66,6 +71,7 @@ internal sealed class BlobSettlement(
         }
         else
         {
+            await catalog.RedirectSourcesAsync(key, target, cancellationToken);
             catalog.Remove(blob);
         }
 
