@@ -1,8 +1,9 @@
+using Guardou.Domain.Files;
 using Guardou.Domain.Spaces;
 
 namespace Guardou.Application.Spaces;
 
-internal sealed class SpaceAccess(ISpaceStore spaces, SpaceKeyRing keys)
+internal sealed class SpaceAccess(ISpaceStore spaces, SpaceKeyRing keys, ISpaceSession session)
 {
     public async Task<Space?> TryFindMemberSpaceAsync(string userId, string id, CancellationToken cancellationToken)
     {
@@ -27,8 +28,19 @@ internal sealed class SpaceAccess(ISpaceStore spaces, SpaceKeyRing keys)
         return space.IsOwner(userId) ? space : throw new SpaceForbiddenException();
     }
 
+    public bool IsUnlocked(string userId, string spaceId)
+    {
+        return keys.IsUnlocked(userId, spaceId, session.StampFor(userId));
+    }
+
+    public void Unlock(string userId, string spaceId, ContentKey key)
+    {
+        string stamp = session.StampFor(userId) ?? throw new SpaceLockedException(spaceId);
+        keys.Unlock(userId, spaceId, key, stamp);
+    }
+
     public bool IsOpen(string userId, Space space)
     {
-        return !space.IsEncrypted || keys.Use(userId, space.Id);
+        return !space.IsEncrypted || keys.Use(userId, space.Id, session.StampFor(userId));
     }
 }

@@ -87,7 +87,7 @@ public sealed class SpaceService
         _audit.SpaceCreated(space.Id);
         if (sealedKey is not null)
         {
-            _ring.Unlock(userId, space.Id, sealedKey.Key);
+            _access.Unlock(userId, space.Id, sealedKey.Key);
         }
 
         return await ChangedAsync(space, space.UserIds(), userId, cancellationToken);
@@ -194,7 +194,7 @@ public sealed class SpaceService
                 space.Icon,
                 space.Color,
                 space.IsEncrypted,
-                space.IsEncrypted && !_ring.IsUnlocked(userId, space.Id),
+                space.IsEncrypted && !_access.IsUnlocked(userId, space.Id),
                 roots[space.Id],
                 users[space.OwnerId],
                 space.Members

@@ -32,7 +32,7 @@ internal sealed class VipsPreviewRenderer(IEnumerable<IImageSource> sources, Loc
         CancellationToken cancellationToken)
     {
         string extension = ItemName.Extension(fileName);
-        IImageSource source = SourceFor(fileName) ?? throw new InvalidDataException($"The file '{fileName}' has no preview.");
+        IImageSource source = SourceFor(fileName) ?? throw new InvalidDataException("This file type has no preview.");
         if (blob.Encryption is null)
         {
             return Render(await source.ReadAsync(blobs.PathOf(blob.Key), extension, cancellationToken), cancellationToken);

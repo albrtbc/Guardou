@@ -303,10 +303,14 @@ public sealed class SpacesTests : SignedInTests
         Assert.Equal(HttpStatusCode.NotFound, (await bob.GetUploadInfoAsync(upload.Id)).StatusCode);
     }
 
-    [Fact]
-    public async Task ShareLinksAndDirectSharesNeverReachAFileInASpace()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ShareLinksAndDirectSharesNeverReachAFileInASpace(bool encrypted)
     {
-        SpaceEntry space = await Client.CreateSpaceEntryAsync("Family");
+        SpaceEntry space = encrypted
+            ? await Client.CreateEncryptedSpaceAsync("Family", "correct horse battery")
+            : await Client.CreateSpaceEntryAsync("Family");
         ItemEntry inSpace = await Client.UploadEntryAsync(space.Root.Id, "a.txt", "a");
         ItemEntry own = await Client.UploadEntryAsync(ItemsApi.Root, "b.txt", "b");
         HttpResponseMessage created = await Client.PutAsync($"/api/items/{own.Id}/share", null, CancellationToken);

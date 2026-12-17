@@ -16,26 +16,26 @@ public sealed class SpaceKeyRing
         _time = time;
     }
 
-    internal void Unlock(string userId, string spaceId, ContentKey key)
+    internal void Unlock(string userId, string spaceId, ContentKey key, string stamp)
     {
-        _keys[new Holder(userId, spaceId)] = new UnlockedKey(key, _time.GetUtcNow());
+        _keys[new Holder(userId, spaceId)] = new UnlockedKey(key, stamp, _time.GetUtcNow());
     }
 
-    internal bool IsUnlocked(string userId, string spaceId)
+    internal bool IsUnlocked(string userId, string spaceId, string? stamp)
     {
-        return Active(new Holder(userId, spaceId)) is not null;
+        return ForSession(new Holder(userId, spaceId), stamp) is not null;
     }
 
-    internal bool Use(string userId, string spaceId)
+    internal bool Use(string userId, string spaceId, string? stamp)
     {
         Holder holder = new(userId, spaceId);
-        if (Active(holder) is not { } unlocked)
+        if (ForSession(holder, stamp) is not { } unlocked)
         {
             return false;
         }
 
-        _keys.TryUpdate(holder, unlocked with { LastUse = _time.GetUtcNow() }, unlocked);
-        return true;
+        return _keys.TryUpdate(holder, unlocked with { LastUse = _time.GetUtcNow() }, unlocked)
+            || ForSession(holder, stamp) is not null;
     }
 
     public ContentKey? Find(string spaceId)
@@ -51,7 +51,7 @@ public sealed class SpaceKeyRing
         _keys.TryRemove(new Holder(userId, spaceId), out _);
     }
 
-    internal void LockUser(string userId)
+    public void LockUser(string userId)
     {
         RemoveWhere(holder => holder.UserId == userId);
     }
@@ -59,6 +59,22 @@ public sealed class SpaceKeyRing
     internal void Forget(string spaceId)
     {
         RemoveWhere(holder => holder.SpaceId == spaceId);
+    }
+
+    private UnlockedKey? ForSession(Holder holder, string? stamp)
+    {
+        if (stamp is null || Active(holder) is not { } unlocked)
+        {
+            return null;
+        }
+
+        if (unlocked.Stamp == stamp)
+        {
+            return unlocked;
+        }
+
+        _keys.TryRemove(KeyValuePair.Create(holder, unlocked));
+        return null;
     }
 
     private UnlockedKey? Active(Holder holder)
@@ -87,5 +103,5 @@ public sealed class SpaceKeyRing
 
     private sealed record Holder(string UserId, string SpaceId);
 
-    private sealed record UnlockedKey(ContentKey Key, DateTimeOffset LastUse);
+    private sealed record UnlockedKey(ContentKey Key, string Stamp, DateTimeOffset LastUse);
 }

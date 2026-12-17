@@ -18,6 +18,31 @@ namespace Guardou.IntegrationTests;
 
 public sealed class AuditTrailTests : SignedInTests
 {
+    [Fact]
+    public async Task AuditsSpaceUnlocksAndPassphraseChangesWithoutSecrets()
+    {
+        const string passphrase = "Never-Logged-Passphrase-1";
+        const string changed = "Never-Logged-Passphrase-2";
+        SpaceEntry space = await Client.CreateEncryptedSpaceAsync("Vault", passphrase);
+        await Client.LockSpaceAsync(space.Id);
+        _logs.Clear();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client.UnlockSpaceAsync(space.Id, WrongPassword)).StatusCode);
+        (await Client.UnlockSpaceAsync(space.Id, passphrase)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client.ChangePassphraseAsync(space.Id, WrongPassword, changed)).StatusCode);
+        (await Client.ChangePassphraseAsync(space.Id, passphrase, changed)).EnsureSuccessStatusCode();
+        CapturedLog[] logs = AuditEvents(9064, 9066).ToArray();
+        Assert.Equal([9064, 9066, 9064, 9065], logs.Select(log => log.EventId.Id));
+        Assert.All(logs, log =>
+        {
+            Assert.Equal(space.Id, log.Properties["SpaceId"]);
+            Assert.Equal(log.EventId.Id == 9064 ? LogLevel.Warning : LogLevel.Information, log.Level);
+            foreach (string secret in new[] { WrongPassword, passphrase, changed })
+            {
+                Assert.All(log.Texts, text => Assert.DoesNotContain(secret, text, StringComparison.Ordinal));
+            }
+        });
+    }
+
     private const string TrustedProxiesKey = "Hosting:TrustedProxies";
     private const string WrongPassword = "Wrong-Pass-Never-Logged-1";
     private const string ForwardedClient = "203.0.113.50";

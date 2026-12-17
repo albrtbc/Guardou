@@ -158,6 +158,21 @@ public sealed partial class AuditLog
         LogDirectShareRemoved(ActorId, ClientIp, item, recipientId);
     }
 
+    public void SpaceUnlockFailed(string spaceId)
+    {
+        LogSpaceUnlockFailed(ActorId, ClientIp, spaceId);
+    }
+
+    public void SpacePassphraseChanged(string spaceId)
+    {
+        LogSpacePassphraseChanged(ActorId, ClientIp, spaceId);
+    }
+
+    public void SpaceUnlocked(string spaceId)
+    {
+        LogSpaceUnlocked(ActorId, ClientIp, spaceId);
+    }
+
     public void SpaceCreated(string spaceId)
     {
         LogSpaceCreated(ActorId, ClientIp, spaceId);
@@ -297,6 +312,15 @@ public sealed partial class AuditLog
 
     [LoggerMessage(EventId = 9063, EventName = "SpaceMemberRemoved", Level = LogLevel.Information, Message = "User {MemberId} was removed from space {SpaceId} by {ActorId} from {ClientIp}.")]
     private partial void LogSpaceMemberRemoved(string? actorId, string? clientIp, string spaceId, string memberId);
+
+    [LoggerMessage(EventId = 9064, EventName = "SpaceUnlockFailed", Level = LogLevel.Warning, Message = "User {ActorId} failed to unlock space {SpaceId} from {ClientIp}.")]
+    private partial void LogSpaceUnlockFailed(string? actorId, string? clientIp, string spaceId);
+
+    [LoggerMessage(EventId = 9065, EventName = "SpacePassphraseChanged", Level = LogLevel.Information, Message = "User {ActorId} changed the passphrase for space {SpaceId} from {ClientIp}.")]
+    private partial void LogSpacePassphraseChanged(string? actorId, string? clientIp, string spaceId);
+
+    [LoggerMessage(EventId = 9066, EventName = "SpaceUnlocked", Level = LogLevel.Information, Message = "User {ActorId} unlocked space {SpaceId} from {ClientIp}.")]
+    private partial void LogSpaceUnlocked(string? actorId, string? clientIp, string spaceId);
 
     [LoggerMessage(EventId = 9050, EventName = "TokenRefreshRefused", Level = LogLevel.Warning, Message = "A token refresh for user {UserId} was refused from {ClientIp}.")]
     private partial void LogTokenRefreshRefused(string? userId, string? clientIp);

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Guardou.Application.Spaces;
 using Guardou.Application.Users;
 using Guardou.Domain.Files;
 using Guardou.Domain.Users;
@@ -15,6 +16,7 @@ internal sealed class IdentityUserAccountStore(
     AppDbContext context,
     ItemIndexWriter index,
     IProfilePictureStore pictures,
+    SpaceKeyRing ring,
     TimeProvider time)
     : IUserAccountStore
 {
@@ -99,6 +101,7 @@ internal sealed class IdentityUserAccountStore(
         if (result.Succeeded)
         {
             await transaction.CommitAsync();
+            ring.LockUser(id);
         }
 
         return result;
@@ -153,6 +156,7 @@ internal sealed class IdentityUserAccountStore(
         IdentityResult result = await userManager.ChangePasswordAsync(user, currentPassword, newPassword);
         if (result.Succeeded)
         {
+            ring.LockUser(id);
             await userManager.ResetAccessFailedCountAsync(user);
         }
         else
@@ -186,7 +190,11 @@ internal sealed class IdentityUserAccountStore(
         bool removed = false;
         foreach (UserLoginInfo login in (await userManager.GetLoginsAsync(user)).Where(login => login.LoginProvider == provider))
         {
-            removed |= (await userManager.RemoveLoginAsync(user, login.LoginProvider, login.ProviderKey)).Succeeded;
+            if ((await userManager.RemoveLoginAsync(user, login.LoginProvider, login.ProviderKey)).Succeeded)
+            {
+                ring.LockUser(id);
+                removed = true;
+            }
         }
 
         return removed;
@@ -201,6 +209,7 @@ internal sealed class IdentityUserAccountStore(
             await context.Set<Blob>().Where(blob => blob.OwnerId == id).ExecuteDeleteAsync();
             await userManager.DeleteAsync(user);
             await transaction.CommitAsync();
+            ring.LockUser(id);
             await index.RemoveOwnerAsync(id, CancellationToken.None);
         }
     }

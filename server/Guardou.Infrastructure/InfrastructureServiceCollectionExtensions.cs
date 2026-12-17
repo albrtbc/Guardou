@@ -123,6 +123,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IImageSource, PdfImageSource>();
         services.AddSingleton<IImageSource, VideoImageSource>();
         services.AddSingleton<IPreviewRenderer, VipsPreviewRenderer>();
+        services.AddSingleton(provider => new PreviewScratchCleanup(provider.GetRequiredService<StoragePaths>()));
         services.AddSingleton<IPreviewCache, FilePreviewCache>();
         services.AddHttpClient<ProfilePictureDownloader>(client => client.Timeout = ProfilePictureDownloader.Timeout)
             .ConfigurePrimaryHttpMessageHandler(PublicAddressConnector.CreateHandler);
@@ -148,6 +149,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>().AddDbContextCheck<IndexDbContext>();
         services.AddScoped<ISessionService, IdentitySessionService>();
         services.AddHttpContextAccessor();
+        services.AddScoped<ISpaceSession, SpaceSession>();
         services.Replace(ServiceDescriptor.Singleton<IAuditContext, HttpAuditContext>());
         return services;
     }

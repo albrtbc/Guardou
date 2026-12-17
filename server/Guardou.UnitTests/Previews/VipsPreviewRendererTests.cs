@@ -68,6 +68,24 @@ public sealed class VipsPreviewRendererTests : IDisposable
     }
 
     [Fact]
+    public async Task RemovesThePlainCopyWhenAnEncryptedPreviewFailsOrIsCancelled()
+    {
+        ContentKey encryption = ContentKey.Generate();
+        byte[] huge = TestImages.EncodeLarge(20_000, 20_000, ".png");
+        await Assert.ThrowsAsync<InvalidDataException>(() => RenderAsync(huge, "huge.png", encryption));
+        Assert.Empty(Directory.GetFileSystemEntries(_paths.TemporaryDirectory));
+
+        using CancellationTokenSource aborted = new();
+        await aborted.CancelAsync();
+        string key = $"owner/2026/01/02/{Guid.NewGuid():N}.png";
+        using MemoryStream source = new(TestImages.Encode(50, 50, ".png"));
+        await _blobs.WriteAsync(key, source, Modified, encryption, CancellationToken);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            _renderer.RenderAsync(new StoredBlob(key, encryption), "photo.png", aborted.Token));
+        Assert.Empty(Directory.GetFileSystemEntries(_paths.TemporaryDirectory));
+    }
+
+    [Fact]
     public async Task RendersWebpPreviewsWithoutUpscaling()
     {
         IReadOnlyDictionary<PreviewSize, byte[]> previews = await RenderAsync(TestImages.Encode(800, 400, ".png"), "wide.png");

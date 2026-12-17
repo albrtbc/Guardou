@@ -1,14 +1,22 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Guardou.Api.Models;
+using Guardou.Application;
 using Guardou.Application.Files;
 using Guardou.Application.Spaces;
+using Guardou.Application.Users;
 using Guardou.Domain.Files;
+using Guardou.Infrastructure;
 using Guardou.Infrastructure.Indexing;
 using Guardou.Infrastructure.Persistence;
+using Guardou.Infrastructure.Storage;
+using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Guardou.IntegrationTests;
 
@@ -57,7 +65,10 @@ public sealed class EncryptedSpacesTests : SignedInTests
         SpaceEntry space = await Client.CreateEncryptedSpaceAsync("Vault", Passphrase);
         ItemEntry file = await Client.UploadEntryAsync(space.Root.Id, "secret.txt", "top secret");
 
+        string archive = $"/api/items/archive?ids={file.Id}";
+        Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync(archive, CancellationToken)).StatusCode);
         HttpResponseMessage locking = await Client.LockSpaceAsync(space.Id);
+        Assert.Equal(HttpStatusCode.Locked, (await Client.GetAsync(archive, CancellationToken)).StatusCode);
         HttpResponseMessage download = await Client.GetAsync($"/api/items/{file.Id}/download", CancellationToken);
         HttpResponseMessage folder = await Client.GetAsync($"/api/items/{space.Root.Id}", CancellationToken);
         HttpResponseMessage trash = await Client.GetAsync($"/api/trash?spaceId={space.Id}", CancellationToken);
@@ -252,6 +263,72 @@ public sealed class EncryptedSpacesTests : SignedInTests
         string url = $"/api/search?query={Uri.EscapeDataString(query)}" + (folderId is null ? string.Empty : $"&folderId={folderId}");
         IReadOnlyList<ItemEntry>? results = await Client.GetFromJsonAsync<IReadOnlyList<ItemEntry>>(url, HttpClientExtensions.JsonOptions, CancellationToken);
         return results?.Select(entry => entry.Id).ToList() ?? [];
+    }
+
+    [Fact]
+    public async Task ChangedCredentialsRevokeOnlyTheAffectedMembersAccess()
+    {
+        const string changed = "New-password1";
+        SpaceEntry space = await Client.CreateEncryptedSpaceAsync("Vault", Passphrase);
+        await Client.AddMemberAsync(space.Id, (await Client.FindUserAsync(BobUsername)).Id);
+        using HttpClient bob = await SignInAsBobAsync();
+        (await bob.UnlockSpaceAsync(space.Id, Passphrase)).EnsureSuccessStatusCode();
+        SpaceEntry personal = await bob.CreateEncryptedSpaceAsync("Private", Passphrase);
+        SpaceKeyRing ring = Factory.Services.GetRequiredService<SpaceKeyRing>();
+        Assert.NotNull(ring.Find(personal.Id));
+        using HttpClient stale = await SignInAsBobAsync();
+        using HttpClient bearer = Factory.CreateClient();
+        HttpResponseMessage token = await bearer.PostAsJsonAsync("/api/auth/token", new TokenRequest(BobUsername, BobPassword), CancellationToken);
+        AccessTokenResponse? session = await token.Content.ReadFromJsonAsync<AccessTokenResponse>(CancellationToken);
+        Assert.NotNull(session);
+        bearer.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        string path = $"/api/items/{space.Root.Id}";
+        Assert.Equal(HttpStatusCode.OK, (await bearer.GetAsync(path, CancellationToken)).StatusCode);
+        HttpResponseMessage wrong = await bob.PutAsJsonAsync("/api/users/me/password", new PasswordChangeRequest("wrong", changed), CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bob.GetAsync(path, CancellationToken)).StatusCode);
+
+        (await bob.PutAsJsonAsync("/api/users/me/password", new PasswordChangeRequest(BobPassword, changed), CancellationToken)).EnsureSuccessStatusCode();
+        Assert.Null(ring.Find(personal.Id));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await stale.GetAsync(path, CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await bearer.GetAsync(path, CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Locked, (await bob.GetAsync(path, CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync(path, CancellationToken)).StatusCode);
+        using HttpClient fresh = Factory.CreateClient();
+        (await fresh.LoginAsync(BobUsername, changed)).EnsureSuccessStatusCode();
+        HttpResponseMessage locked = await fresh.GetAsync(path, CancellationToken);
+        Assert.Equal(HttpStatusCode.Locked, locked.StatusCode);
+        JsonElement body = await locked.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
+        Assert.Equal(space.Id, body.GetProperty("spaceId").GetString());
+        (await fresh.UnlockSpaceAsync(space.Id, Passphrase)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, (await fresh.GetAsync(path, CancellationToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ASecondProviderChangingTheStampInvalidatesExistingUnlocks()
+    {
+        const string changed = "New-password1";
+        SpaceEntry space = await Client.CreateEncryptedSpaceAsync("Vault", Passphrase);
+        SpaceKeyRing ring = Factory.Services.GetRequiredService<SpaceKeyRing>();
+        SpaceEntry direct = await Client.CreateEncryptedSpaceAsync("Direct", Passphrase);
+        HostApplicationBuilder builder = Host.CreateApplicationBuilder();
+        builder.Services.AddApplication();
+        builder.Services.AddInfrastructure();
+        builder.Services.Replace(ServiceDescriptor.Singleton(Factory.Services.GetRequiredService<StoragePaths>()));
+        using IHost other = builder.Build();
+        await using AsyncServiceScope scope = other.Services.CreateAsyncScope();
+        UserAdministration admin = scope.ServiceProvider.GetRequiredService<UserAdministration>();
+        Assert.True((await admin.SetAsync(TestServerFactory.AdminUsername, null, null, changed, true)).Succeeded);
+        Assert.NotNull(ring.Find(space.Id));
+
+        using HttpClient fresh = Factory.CreateClient();
+        (await fresh.LoginAsync(TestServerFactory.AdminUsername, changed)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Locked, (await fresh.GetAsync($"/api/items/{direct.Root.Id}", CancellationToken)).StatusCode);
+        Assert.Null(ring.Find(direct.Id));
+        Assert.NotNull(ring.Find(space.Id));
+        Assert.All(await fresh.ListSpacesAsync(), entry => Assert.True(entry.Locked));
+        Assert.Null(ring.Find(space.Id));
+        Assert.Equal(HttpStatusCode.Locked, (await fresh.GetAsync($"/api/items/{space.Root.Id}", CancellationToken)).StatusCode);
     }
 
     private async Task<IReadOnlyList<string>> StoredNamesAsync(string spaceId)

@@ -32,7 +32,16 @@ internal sealed class PreviewTaskHandler(IItemStore items, IPreviewRenderer rend
     private async Task RenderAsync(Item item, string key, CancellationToken cancellationToken)
     {
         StoredBlob blob = await keys.BlobAsync(key, cancellationToken);
-        IReadOnlyDictionary<PreviewSize, byte[]> previews = await renderer.RenderAsync(blob, item.Name, cancellationToken);
+        IReadOnlyDictionary<PreviewSize, byte[]> previews;
+        try
+        {
+            previews = await renderer.RenderAsync(blob, item.Name, cancellationToken);
+        }
+        catch (Exception) when (blob.Encryption is not null && !cancellationToken.IsCancellationRequested)
+        {
+            throw new InvalidDataException("The encrypted file could not be previewed.");
+        }
+
         foreach ((PreviewSize size, byte[] preview) in previews)
         {
             await cache.WriteAsync(item.OwnerId, item.Id, size, preview, blob.Encryption, cancellationToken);
