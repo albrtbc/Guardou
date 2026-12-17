@@ -5,13 +5,13 @@ description: Backup strategy
 
 # Backup
 
-Guardou stores files in the following structure. Backing up these files is all you need to get your instance up and running again.
-
-Stop the container before backup.
+Back up the data folder (`DATA_PATH` on the host, `/data` in the container), including any directories mounted separately. Keep a protected copy of `docker-compose.yaml` and `.env` with the image version you used.
 
 ```
 .
 ├── cache/
+│   ├── tmp/
+│   └── uploads/
 ├── db/
 │   ├── app.db
 │   ├── app.db-shm
@@ -22,46 +22,30 @@ Stop the container before backup.
 └── thumbs/
 ```
 
-Generated files and folders that you can safely exclude from the backup:
-* `cache/*`
-* `db/index.db`
-* `thumbs/*`
+Always include `db/app.db`, its matching SQLite files, `files/` and `profile/`. Include `cache/uploads/` from the same backup to preserve unfinished uploads. If you leave it out, users must upload those files again.
 
-Additionally, follow the [3-2-1](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/) backup strategy.
-
-:::note[Take care]
-
-Partial uploads are stored under `cache/`.
-If you exclude `cache/`, after a restore users must upload those files again.
-
-:::
+You can exclude temporary preview files in `cache/tmp/`, the search index (`db/index.db` and its side files) and generated previews in `thumbs/`. Follow the [3-2-1 backup strategy](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/).
 
 ---
 
 ## Take a consistent backup
 
-The database and the files must come from the same moment. Copying a running instance file by file can give you a database that doesn't match the files. Use one of these:
+The database and stored files must come from the same moment. Even a consistent SQLite dump made with `sqlite3 .backup` can point to missing files if you copy the live files later. Deduplication or permanent deletion can remove a file between the two steps.
 
-- **Stop the container.** The simplest way. Run `docker compose stop`, copy the data folder, then `docker compose start`. Guardou takes up to 30 seconds to stop, so that running tasks can finish.
-- **Take a filesystem snapshot** of the data folder (Btrfs, ZFS, LVM) while the container runs, and back up the snapshot.
-- **Use `sqlite3 .backup` for the databases,** then copy the files. Copy the databases first, so that files uploaded in between are only extra:
+- **Stop Guardou before copying.** Pause new writes, let uploads and copies finish, then run `docker compose stop`. Wait for the container to exit and keep all writers stopped while you copy the data. For a routine backup, restart with `docker compose start`. For an [upgrade](./upgrade.mdx), keep Guardou stopped until the new image is ready.
+- **For a live backup, take a coordinated snapshot.** Capture all persistent paths at one instant and back up the snapshot. If the database and files are on separate volumes and you cannot snapshot them together, use the stopped method.
 
-  ```bash
-  sqlite3 "$DATA_PATH/db/app.db" ".backup '/backups/app.db'"
-  sqlite3 "$DATA_PATH/db/index.db" ".backup '/backups/index.db'"
-  ```
-
-  `$DATA_PATH` is the value from your `.env` file. Run these commands on the host, as the user that owns the data (`PUID`) or as root: the Guardou image doesn't include `sqlite3`. Don't copy `app.db` with `cp` while Guardou runs: the changes still in `app.db-wal` would be missing.
+Keep `app.db-wal` and `app.db-shm` with `app.db` if present at capture time. The write-ahead log (`app.db-wal`) can contain committed changes missing from `app.db`.
 
 ---
 
 ## Restore
 
-1. Stop the container: `docker compose stop`.
-2. Move the current data folder aside, or empty it.
-3. Put the backup in the data folder, with the same layout as above. If you restore a copy made with `sqlite3 .backup`, make sure there are no old `app.db-wal` or `app.db-shm` files next to it.
-4. Start the container: `docker compose up -d`. On start, it sets the owner of the data folder to `PUID` and `PGID`.
-5. Check the logs with `docker compose logs guardou`, then sign in and open a few files.
+1. Stop Guardou with `docker compose stop` and keep other writers stopped.
+2. Set the image tag and configuration to the versions saved with this backup. For rollback, use the previous image and the complete backup from before the upgrade.
+3. Keep the current data aside. Restore every backed-up path into empty directories, including any separate mounts. Never mix in newer files or stale `app.db-wal` or `app.db-shm` files. A standalone database made with `sqlite3 .backup` has no matching side files.
+4. Check the mounts and permissions, then run `docker compose up -d`. On start, the container sets the owner of the data folder to `PUID` and `PGID`.
+5. Check `docker compose logs guardou`, then sign in and open files from personal storage and spaces. Test the restore on isolated storage before you need it for rollback.
 
 If you excluded `db/index.db` and `thumbs/*`, Guardou generates them again.
 
@@ -71,7 +55,7 @@ If you excluded `db/index.db` and `thumbs/*`, Guardou generates them again.
 
 :::warning[Encrypt them]
 
-`app.db` holds the keys that sign user sessions, and the tokens of all share links. Anyone who gets a copy can sign in as any user and open every shared link. The stored files are not encrypted either.
+`app.db` holds the keys that sign user sessions and the tokens of share links. Files outside encrypted spaces are stored in plaintext. Even [encrypted spaces](../usage/encrypted-spaces.mdx) can leave temporary plaintext in upload and preview directories, and unfinished upload names and paths in the database. Protect snapshots as carefully as backups.
 
 Encrypt backups before they leave the machine, for example with a tool that encrypts by default (such as restic or borg), or with `age` or `gpg`.
 

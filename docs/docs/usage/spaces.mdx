@@ -60,7 +60,8 @@ Each space has a chat for its owner and members.
 - In a folder of the space, click **Chat** (speech bubble icon) next to **Manage space**. On a wide screen, the chat opens at the right of the files. On a phone, the chat opens on a full page. You can also select **Chat** in the space menu.
 - Press Enter to send a message. Press Shift+Enter to start a new line. A message has a maximum of 4000 characters.
 - To attach files, click the paper clip. **Upload files** sends files from your device. **Add from this space** attaches files that are already in the space. A message has a maximum of 20 attachments.
-- Uploaded attachments go into a hidden `.chatfiles` folder of the space. The folder does not show in the files of the space. The files use the storage quota of the owner.
+- The space owns uploaded attachments and they count toward the owner's quota. Guardou creates a hidden folder called `.chatfiles` for them. If a file or folder already has that name, it stays visible and Guardou chooses a different name for the hidden folder.
+- Wait for attachments to finish uploading before you send. If an upload fails, select **Retry** in the upload panel or remove that attachment from the draft. Signing out clears the draft.
 - Click an attachment to open it in the viewer.
 - The left navigation shows the number of unread messages next to the space. The chat shows when other members type.
 
@@ -70,7 +71,7 @@ All users of the space can delete each message. Right-click the message, or pres
 
 :::danger
 
-The message is deleted for all users. The files that were uploaded with the message are deleted forever; they do not go to the trash. Files that were attached from the space stay in the space. You cannot undo this action.
+Deleting a message removes it for everyone. Guardou permanently deletes an upload from the hidden chat folder when the last message using it is deleted. It skips the trash. Files attached with **Add from this space** stay in place, even if they have the same content as a deleted upload. You cannot undo this action.
 
 :::
 

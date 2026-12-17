@@ -27,24 +27,21 @@ The left navigation shows a lock icon next to an encrypted space.
 
 ## Unlock and lock
 
-Each user, also the owner, must unlock the space before they can use it. When you open a locked space, Guardou asks for the passphrase.
+Each member, including the owner, unlocks the space with its passphrase. Your unlock applies to all your signed-in sessions. Other members unlock the space independently.
 
 To lock the space before the time limit, select **Lock** in the space menu.
 
-Guardou locks the space again for a user:
+The space locks for you after 15 minutes without activity in it. An admin can change this to 1–1440 minutes with [`ENCRYPTED_SPACE_IDLE_MINUTES`](../administration/environment-variables#encrypted-spaces). Leaving a space or losing membership also clears your unlock. Restarting Guardou locks all spaces for everyone.
 
-- After 15 minutes without activity in the space. An admin can change this time with `ENCRYPTED_SPACE_IDLE_MINUTES` (refer to [Environment variables](../administration/environment-variables#encrypted-spaces)).
-- When the user logs out.
-- When the owner removes the user from the space, or the user leaves.
-- When Guardou restarts. Then all spaces are locked for all users.
+Signing out, changing your account password or removing a linked login locks all your encrypted spaces. An admin update that invalidates your sessions also clears your unlocks. If the change came from another process, such as the CLI, Guardou checks for it on your next authenticated access. A revoked session gets `401`. Once signed in, you get `423` for a locked space until you enter the passphrase again.
 
-Unlock attempts have the same rate limit as the login.
+Unlocks and changes to a space's passphrase share the [sign-in rate limit](../administration/environment-variables#authentication). If you receive `429`, wait before trying again.
 
 While a space is locked for you, its files and folders do not show in **Recent**, **Starred** and the search.
 
 ## Change the passphrase
 
-The owner selects **Change passphrase** in the space menu, then types the current passphrase and the new passphrase. The change applies to all members. Tell the members the new passphrase.
+The owner selects **Change passphrase** in the space menu, then types the current passphrase and the new one. Anyone who already has the space unlocked keeps access until it locks again. Everyone needs the new passphrase for the next unlock. To revoke a member's access, remove them from the space.
 
 The owner can delete an encrypted space without the passphrase.
 
@@ -76,8 +73,8 @@ Guardou encrypts the data on the server. The encryption protects the data on the
 
 ### Data that is not encrypted for a short time
 
-- **Uploads that are not complete.** While an upload continues, its content is not encrypted in `cache/uploads`. Its name and folder path are not encrypted in the database. Guardou encrypts the file when the upload completes, and then deletes the upload. If an upload stops and nobody completes it, Guardou deletes it after the upload expiry.
-- **Previews while Guardou makes them.** To make a preview, Guardou writes a temporary copy of the file, without encryption, in `cache/tmp`. It deletes the copy when the preview is complete.
+- **Unfinished uploads.** Guardou keeps plaintext in `cache/uploads` and the name and folder path in the database until the upload completes or expires. Saving a new encrypted file requires room for both copies and the encryption overhead. If the final step fails with `507`, free space, unlock the space and use **Retry** in the upload panel before the upload expires.
+- **Previews.** Guardou writes a temporary plaintext copy of the file in `cache/tmp` and removes the working directory when the preview finishes or fails. After a crash, the web server cleans up abandoned preview directories on startup. A [backup or snapshot](../administration/backup.mdx) can still contain these copies.
 
 ### Data in the memory of the server
 
@@ -86,6 +83,6 @@ Guardou encrypts the data on the server. The encryption protects the data on the
 
 ### Work that needs an unlocked space
 
-- Copies to or from an encrypted space run in the background. If the space locks before the copy starts, the copy fails. Do the copy again.
-- If the space locks before Guardou makes a preview, the file has no preview until a user opens the space and the file again.
+- Copies between spaces or between personal files and a space run in the background. If nobody has a required space unlocked when the task runs, it can fail. Have a member unlock each affected space, then ask an admin to [retry the existing task](../administration/upgrade.mdx#check-background-work-after-a-restart).
+- If Guardou skips a preview while the space is locked, unlock the space and open the file again.
 - The task list of the admin shows "Encrypted item" in place of the names of encrypted files.
