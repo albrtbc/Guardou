@@ -10,6 +10,11 @@ internal sealed class EfBlobCatalog(AppDbContext context) : IBlobCatalog
 
     private DbSet<Item> Items => context.Set<Item>();
 
+    public async Task<bool> ContainsAllAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+    {
+        return keys.Count == 0 || await Blobs.CountAsync(blob => keys.Contains(blob.Key), cancellationToken) == keys.Count;
+    }
+
     public Task<Blob?> FindAsync(string key, CancellationToken cancellationToken)
     {
         return Blobs.SingleOrDefaultAsync(blob => blob.Key == key, cancellationToken);

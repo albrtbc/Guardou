@@ -4,6 +4,8 @@ namespace Guardou.Application.Files;
 
 public interface IBlobCatalog
 {
+    Task<bool> ContainsAllAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken);
+
     Task<Blob?> FindAsync(string key, CancellationToken cancellationToken);
 
     Task<Blob?> FindByHashAsync(string ownerId, byte[] hash, CancellationToken cancellationToken);

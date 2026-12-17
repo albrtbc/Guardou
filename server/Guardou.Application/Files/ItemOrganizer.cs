@@ -16,6 +16,7 @@ public sealed class ItemOrganizer
     private readonly ItemEntryFactory _entries;
     private readonly CopyTasks _copies;
     private readonly PreviewTasks _previews;
+    private readonly IBlobStore _blobs;
     private readonly IBlobCatalog _catalog;
     private readonly StorageReservations _reservations;
     private readonly ItemMoveLocks _moveLocks;
@@ -31,6 +32,7 @@ public sealed class ItemOrganizer
         ItemEntryFactory entries,
         CopyTasks copies,
         PreviewTasks previews,
+        IBlobStore blobs,
         IBlobCatalog catalog,
         StorageReservations reservations,
         ItemMoveLocks moveLocks,
@@ -45,6 +47,7 @@ public sealed class ItemOrganizer
         _entries = entries;
         _copies = copies;
         _previews = previews;
+        _blobs = blobs;
         _catalog = catalog;
         _reservations = reservations;
         _moveLocks = moveLocks;
@@ -166,16 +169,24 @@ public sealed class ItemOrganizer
         ConflictPolicy conflict,
         CancellationToken cancellationToken)
     {
-        ItemPath source = await _items.FindModifiableAsync(userId, id, cancellationToken);
-        ItemPath destination = await _items.FindActiveFolderAsync(userId, destinationId, cancellationToken);
-        if (destination.Contains(source.Item.Id))
+        string treeId = ItemId.TryParse(destinationId, out Guid folderId)
+            ? await _store.OwnerOfAsync(folderId, cancellationToken) ?? userId
+            : userId;
+        SemaphoreSlim treeLock = _moveLocks.For(treeId);
+        IReadOnlyList<Item>? copies;
+        await treeLock.WaitAsync(cancellationToken);
+        try
         {
-            throw new InvalidItemRequestException("A folder cannot copy into itself.");
+            copies = await _reservations.PlaceCopyAsync(
+                treeId,
+                admit => PlaceCopyAsync(userId, id, destinationId, treeId, conflict, admit, cancellationToken),
+                cancellationToken);
+        }
+        finally
+        {
+            treeLock.Release();
         }
 
-        IReadOnlyList<TreeNode> nodes = await _tree.ActiveSubtreeAsync(source.Item, source.Item.Name, cancellationToken);
-        FolderDepth.EnsureWithin(destination.Ancestors.Count + 1 + ItemTree.DeepestFolderLevel(nodes));
-        IReadOnlyList<Item>? copies = await PlaceCopyAsync(source, destination.Item, nodes, conflict, userId, cancellationToken);
         if (copies is null)
         {
             return null;
@@ -187,33 +198,50 @@ public sealed class ItemOrganizer
     }
 
     private async Task<IReadOnlyList<Item>?> PlaceCopyAsync(
-        ItemPath source,
-        Item destination,
-        IReadOnlyList<TreeNode> nodes,
+        string userId,
+        string id,
+        string destinationId,
+        string treeId,
         ConflictPolicy conflict,
-        string createdBy,
+        Func<long, long, Task> admit,
         CancellationToken cancellationToken)
     {
-        if (source.Item.OwnerId == destination.OwnerId)
+        ItemPath source = await _items.FindModifiableAsync(userId, id, cancellationToken);
+        ItemPath destination = await _items.FindActiveFolderAsync(userId, destinationId, cancellationToken);
+        if (destination.Item.OwnerId != treeId)
         {
-            return await _transactions.RunAsync(
-                () => PlaceCopyTreeAsync(source, destination, nodes, conflict, createdBy, cancellationToken),
-                cancellationToken);
+            throw new ItemChangedException();
         }
 
-        return await _reservations.ReserveAsync(
-            destination.OwnerId,
-            ContentSize(nodes),
-            () => PlaceCopyTreeAsync(source, destination, nodes, conflict, createdBy, cancellationToken),
-            cancellationToken);
-    }
+        if (destination.Contains(source.Item.Id))
+        {
+            throw new InvalidItemRequestException("A folder cannot copy into itself.");
+        }
 
-    private static long ContentSize(IReadOnlyList<TreeNode> nodes)
-    {
-        return nodes
-            .Where(node => node.Item.StorageKey is not null)
-            .DistinctBy(node => ContentKeyOf(node.Item))
-            .Sum(node => node.Item.Size);
+        IReadOnlyList<TreeNode> nodes = await _tree.ActiveSubtreeAsync(source.Item, source.Item.Name, cancellationToken);
+        FolderDepth.EnsureWithin(destination.Ancestors.Count + 1 + ItemTree.DeepestFolderLevel(nodes));
+        if (nodes.Any(node => node.Item.OwnerId != source.Item.OwnerId || node.Item.IsFolder != (node.Item.StorageKey is null)))
+        {
+            throw new ItemChangedException();
+        }
+
+        List<Item> files = nodes.Select(node => node.Item).Where(item => !item.IsFolder).ToList();
+        HashSet<string> required = files.Select(item => item.StorageKey!).ToHashSet(StringComparer.Ordinal);
+        required.UnionWith(files.Select(item => item.CopySourceKey).OfType<string>());
+        if (nodes.Count == 0 || !await _catalog.ContainsAllAsync(required, cancellationToken))
+        {
+            throw new ItemChangedException();
+        }
+
+        if (source.Item.OwnerId != treeId)
+        {
+            bool encrypted = await _keys.ForOwnerAsync(treeId, cancellationToken) is not null;
+            List<Item> targets = files.DistinctBy(ContentKeyOf).ToList();
+            long size = targets.Sum(file => file.Size);
+            await admit(size, encrypted ? targets.Sum(file => _blobs.EncryptedLength(file.Size)) : size);
+        }
+
+        return await PlaceCopyTreeAsync(source, destination.Item, nodes, conflict, userId, cancellationToken);
     }
 
     private static string? ContentKeyOf(Item item)

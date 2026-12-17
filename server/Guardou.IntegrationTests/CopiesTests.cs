@@ -4,6 +4,7 @@ using Guardou.Application.Files;
 using Guardou.Application.Quotas;
 using Guardou.Application.Spaces;
 using Guardou.Application.Tasks;
+using Guardou.Application.Uploads;
 using Guardou.Domain.Tasks;
 
 namespace Guardou.IntegrationTests;
@@ -116,6 +117,40 @@ public sealed class CopiesTests : SignedInTests
         Assert.Equal([InsufficientStorageException.Code], await UsersApi.ReadErrorCodesAsync(second));
         Assert.Equal(HttpStatusCode.InsufficientStorage, upload.StatusCode);
         Assert.Equal(HttpStatusCode.Created, afterCopy.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReservesEachPendingTargetOnceEvenWhenSizesMatch()
+    {
+        ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
+        SpaceEntry space = await Client.CreateSpaceEntryAsync("Team");
+        ItemEntry first = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, space.Root.Id));
+        Factory.Capacity.LeaveRoomFor(0);
+        await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", first.Id, space.Root.Id, ConflictPolicy.Rename));
+        await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, ItemsApi.Root, ConflictPolicy.Rename));
+
+        Factory.Capacity.LeaveRoomFor(10);
+        UploadSession upload = await Client.StartUploadSessionAsync(ItemsApi.Root, "b.txt", 5);
+        await Client.CancelUploadAsync(upload.Id);
+        await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, space.Root.Id, ConflictPolicy.Rename));
+        HttpResponseMessage refused = await Client.StartUploadAsync(ItemsApi.Root, "b.txt", 5);
+
+        Assert.Equal(HttpStatusCode.InsufficientStorage, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task CountsEncryptedCopyFramingAtAdmissionAndWhilePending()
+    {
+        ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
+        SpaceEntry space = await Client.CreateEncryptedSpaceAsync("Vault", "correct horse battery");
+
+        Factory.Capacity.LeaveRoomFor(56);
+        Assert.Equal(HttpStatusCode.InsufficientStorage, (await Client.TransferAsync("copy", file.Id, space.Root.Id)).StatusCode);
+        Factory.Capacity.LeaveRoomFor(57);
+        ItemEntry copy = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, space.Root.Id));
+        Assert.Equal(HttpStatusCode.InsufficientStorage, (await Client.StartUploadAsync(ItemsApi.Root, "b.txt", 1)).StatusCode);
+        await RunCopyTasksAsync();
+        Assert.Equal("hello", await Client.GetStringAsync($"/api/items/{copy.Id}/download", CancellationToken));
     }
 
     private async Task RunCopyTasksAsync()

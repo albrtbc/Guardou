@@ -1,6 +1,6 @@
 using Guardou.Application.Files;
+using Guardou.Application.Persistence;
 using Guardou.Application.Settings;
-using Guardou.Application.Spaces;
 using Guardou.Application.Uploads;
 using Guardou.Domain.Files;
 using Guardou.Domain.Settings;
@@ -15,12 +15,12 @@ internal sealed class StorageReservations(
     IUploadStore uploads,
     IUploadContent content,
     IItemStore items,
-    ISpaceStore spaces,
+    IWriteTransactions transactions,
     EffectiveSettings<ServerSettings> settings)
 {
     public async Task<T> ReserveAsync<T>(string ownerId, long bytes, Func<Task<T>> work, CancellationToken cancellationToken)
     {
-        string accountId = (await spaces.FindAsync(ownerId, cancellationToken))?.OwnerId ?? ownerId;
+        string accountId = await quotas.AccountIdAsync(ownerId, cancellationToken);
         SemaphoreSlim ownerLock = locks.For(accountId);
         await ownerLock.WaitAsync(cancellationToken);
         try
@@ -46,6 +46,59 @@ internal sealed class StorageReservations(
         }
     }
 
+    public async Task<T> PlaceCopyAsync<T>(
+        string treeId,
+        Func<Func<long, long, Task>, Task<T>> place,
+        CancellationToken cancellationToken)
+    {
+        string accountId = await quotas.AccountIdAsync(treeId, cancellationToken);
+        SemaphoreSlim ownerLock = locks.For(accountId);
+        long tracked = 0;
+
+        async Task AdmitAsync(long logicalBytes, long diskBytes)
+        {
+            if (!(await quotas.FindAsync(accountId, cancellationToken)).Permits(logicalBytes))
+            {
+                throw new QuotaExceededException();
+            }
+
+            await TrackWriteAsync(diskBytes, cancellationToken);
+            tracked = diskBytes;
+        }
+
+        await ownerLock.WaitAsync(cancellationToken);
+        try
+        {
+            return await transactions.RunAsync(async () =>
+            {
+                if (await quotas.AccountIdAsync(treeId, cancellationToken) != accountId)
+                {
+                    throw new ItemChangedException();
+                }
+
+                return await place(AdmitAsync);
+            }, cancellationToken);
+        }
+        finally
+        {
+            writes.Remove(tracked);
+            ownerLock.Release();
+        }
+    }
+
+    public async Task WriteAsync(long bytes, Func<Task> write, CancellationToken cancellationToken)
+    {
+        await TrackWriteAsync(bytes, cancellationToken);
+        try
+        {
+            await write();
+        }
+        finally
+        {
+            writes.Remove(bytes);
+        }
+    }
+
     public async Task<bool> HasRoomToWriteAsync(long bytes, CancellationToken cancellationToken)
     {
         return capacity.AvailableBytes() - await ReserveBytesAsync(cancellationToken) >= bytes;
@@ -61,7 +114,7 @@ internal sealed class StorageReservations(
         await writes.Gate.WaitAsync(cancellationToken);
         try
         {
-            long taken = await PendingUploadBytesAsync(cancellationToken) + await items.PendingCopyBytesAsync(cancellationToken) + writes.InFlight;
+            long taken = writes.InFlight + await PendingUploadBytesAsync(cancellationToken) + await items.PendingCopyBytesAsync(cancellationToken);
             if (capacity.AvailableBytes() - await ReserveBytesAsync(cancellationToken) - taken < bytes)
             {
                 throw new InsufficientStorageException();

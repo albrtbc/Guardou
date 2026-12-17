@@ -195,7 +195,18 @@ internal sealed class EfItemStore(
 
     public async Task<long> PendingCopyBytesAsync(CancellationToken cancellationToken)
     {
-        return await Items.Where(item => item.CopySourceKey != null).SumAsync(item => item.Size, cancellationToken);
+        IQueryable<string?> targets = Items.Where(item => item.CopySourceKey != null).Select(item => item.StorageKey);
+        IQueryable<string> encrypted = EncryptedSpaces.Ids(context);
+        var pending = context.Set<Blob>()
+            .Where(blob => targets.Contains(blob.Key))
+            .Select(blob => new { blob.Size, Encrypted = encrypted.Contains(blob.OwnerId) });
+        long bytes = 0;
+        await foreach (var target in pending.AsAsyncEnumerable().WithCancellation(cancellationToken))
+        {
+            bytes = checked(bytes + (target.Encrypted ? ContentCipher.EncryptedLength(target.Size) : target.Size));
+        }
+
+        return bytes;
     }
 
     public void Add(Item item)

@@ -18,6 +18,12 @@ internal static class ContentCipher
     private static readonly byte[] Magic = "GDE1"u8.ToArray();
     private static readonly byte[] KeyInfo = Encoding.ASCII.GetBytes("guardou content");
 
+    public static long EncryptedLength(long length)
+    {
+        long segments = length == 0 ? 1 : 1 + ((length - 1) / SegmentLength);
+        return checked(HeaderLength + length + (segments * TagLength));
+    }
+
     public static async Task EncryptAsync(Stream source, Stream target, ContentKey key, CancellationToken cancellationToken)
     {
         byte[] header = [.. Magic, .. RandomNumberGenerator.GetBytes(SaltLength)];

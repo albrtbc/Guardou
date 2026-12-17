@@ -4,6 +4,7 @@ using Guardou.Api.Models;
 using Guardou.Application.Files;
 using Guardou.Application.Quotas;
 using Guardou.Application.Settings;
+using Guardou.Application.Spaces;
 using Guardou.Application.Uploads;
 using Guardou.Domain.Files;
 using Guardou.Domain.Settings;
@@ -142,6 +143,49 @@ public sealed class StorageLimitsTests : SignedInTests
         Assert.Equal([InsufficientStorageException.Code], await UsersApi.ReadErrorCodesAsync(refused));
         Assert.Equal(blobs.Count + 1, BlobFiles().Count);
         Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+    }
+
+    [Fact]
+    public async Task RefusedEncryptedReplacementKeepsTheOriginalAndCompletedUpload()
+    {
+        SpaceEntry space = await Client.CreateEncryptedSpaceAsync("Vault", "correct horse battery");
+        ItemEntry original = await Client.UploadEntryAsync(space.Root.Id, "a.txt", "original");
+        HttpResponseMessage started = await Client.StartUploadAsync(space.Root.Id, "a.txt", 5, ConflictPolicy.Replace);
+        UploadSession session = await started.Content.ReadFromJsonAsync<UploadSession>(HttpClientExtensions.JsonOptions, CancellationToken)
+            ?? throw new InvalidOperationException("The upload session is missing.");
+        (await Client.WriteUploadAsync(session.Id, 0, "hello"u8.ToArray())).EnsureSuccessStatusCode();
+
+        Factory.Capacity.LeaveRoomFor(56);
+        HttpResponseMessage refused = await Client.CompleteUploadAsync(session.Id, ConflictPolicy.Replace);
+        Assert.Equal(HttpStatusCode.InsufficientStorage, refused.StatusCode);
+        Assert.Equal([InsufficientStorageException.Code], await UsersApi.ReadErrorCodesAsync(refused));
+        Assert.Equal(5, UploadsApi.OffsetOf(await Client.GetUploadInfoAsync(session.Id)));
+        Assert.Equal("original", await Client.GetStringAsync($"/api/items/{original.Id}/download", CancellationToken));
+
+        Factory.Capacity.LeaveRoomFor(57);
+        ItemEntry saved = await ItemsApi.ReadEntryAsync(await Client.CompleteUploadAsync(session.Id, ConflictPolicy.Replace));
+        Assert.Equal("hello", await Client.GetStringAsync($"/api/items/{saved.Id}/download", CancellationToken));
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetUploadInfoAsync(session.Id)).StatusCode);
+        Factory.Capacity.LeaveRoomFor(5);
+        await Client.UploadEntryAsync(space.Root.Id, "alias.txt", "hello");
+        Assert.Equal(2, BlobFiles().Count);
+    }
+
+    [Fact]
+    public async Task CancelledEncryptedWriteReleasesItsReservation()
+    {
+        Factory.Capacity.LeaveRoomFor(57);
+        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
+        StorageReservations reservations = scope.ServiceProvider.GetRequiredService<StorageReservations>();
+        using CancellationTokenSource cancelled = new();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reservations.WriteAsync(57, () =>
+        {
+            cancelled.Cancel();
+            return Task.FromCanceled(cancelled.Token);
+        }, CancellationToken));
+
+        await Client.StartUploadSessionAsync(ItemsApi.Root, "b.txt", 57);
     }
 
     [Fact]

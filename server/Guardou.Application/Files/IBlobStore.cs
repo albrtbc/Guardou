@@ -14,5 +14,7 @@ public interface IBlobStore
 
     void Delete(string key);
 
+    long EncryptedLength(long length);
+
     long TotalBytes();
 }

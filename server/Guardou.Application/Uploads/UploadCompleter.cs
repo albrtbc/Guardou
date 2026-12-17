@@ -1,6 +1,7 @@
 using Guardou.Application.Files;
 using Guardou.Application.Persistence;
 using Guardou.Application.Previews;
+using Guardou.Application.Quotas;
 using Guardou.Application.Spaces;
 using Guardou.Domain.Files;
 using Guardou.Domain.Tasks;
@@ -23,6 +24,7 @@ public sealed class UploadCompleter
     private readonly ItemEntryFactory _entries;
     private readonly PreviewTasks _previews;
     private readonly ContentKeys _keys;
+    private readonly StorageReservations _reservations;
     private readonly TimeProvider _time;
 
     internal UploadCompleter(
@@ -40,6 +42,7 @@ public sealed class UploadCompleter
         ItemEntryFactory entries,
         PreviewTasks previews,
         ContentKeys keys,
+        StorageReservations reservations,
         TimeProvider time)
     {
         _uploads = uploads;
@@ -55,6 +58,7 @@ public sealed class UploadCompleter
         _moveLocks = moveLocks;
         _entries = entries;
         _previews = previews;
+        _reservations = reservations;
         _time = time;
         _keys = keys;
     }
@@ -68,8 +72,10 @@ public sealed class UploadCompleter
         }
 
         Item folder = await EnsureFoldersWithinDepthAsync(userId, upload, cancellationToken);
-        string? placedName = await _placement.ResolveNameAsync(folder, upload.Name, conflict, null, cancellationToken);
-        Item? item = placedName is null ? null : await StoreAsync(folder, upload, placedName, cancellationToken);
+        string? placedName = conflict == ConflictPolicy.Replace
+            ? upload.Name
+            : await _placement.ResolveNameAsync(folder, upload.Name, conflict, null, cancellationToken);
+        Item? item = placedName is null ? null : await StoreAsync(folder, upload, placedName, conflict, cancellationToken);
         await ForgetAsync(upload, cancellationToken);
         if (item is null)
         {
@@ -96,11 +102,11 @@ public sealed class UploadCompleter
         }
     }
 
-    private async Task<Item> StoreAsync(Item folder, Upload upload, string name, CancellationToken cancellationToken)
+    private async Task<Item> StoreAsync(Item folder, Upload upload, string name, ConflictPolicy conflict, CancellationToken cancellationToken)
     {
         ContentKey? encryption = await _keys.ForOwnerAsync(folder.OwnerId, cancellationToken);
         byte[] hash = await HashAsync(upload, encryption, cancellationToken);
-        UploadContent content = new(folder, upload, name, hash, encryption);
+        UploadContent content = new(folder, upload, name, hash, encryption, conflict);
         string? written = await _catalog.FindByHashAsync(folder.OwnerId, hash, cancellationToken) is null
             ? await WriteAsync(content, cancellationToken)
             : null;
@@ -119,7 +125,16 @@ public sealed class UploadCompleter
     {
         DateTimeOffset modified = content.Upload.Modified ?? _time.GetUtcNow();
         StoredBlob blob = StoredBlob.Create(content.Folder.OwnerId, Guid.CreateVersion7(), content.Name, modified, content.Encryption);
-        await _content.MoveToBlobAsync(content.Upload.Id, blob, modified, cancellationToken);
+        Task MoveAsync() => _content.MoveToBlobAsync(content.Upload.Id, blob, modified, cancellationToken);
+        if (blob.Encryption is null)
+        {
+            await MoveAsync();
+        }
+        else
+        {
+            await _reservations.WriteAsync(_blobs.EncryptedLength(content.Upload.Size), MoveAsync, cancellationToken);
+        }
+
         return blob.Key;
     }
 
@@ -150,15 +165,20 @@ public sealed class UploadCompleter
     {
         Upload upload = content.Upload;
         string? key = (await _catalog.FindByHashAsync(content.Folder.OwnerId, content.Hash, cancellationToken))?.Key;
-        if (key is null && written is not null)
+        if (key is null && written is null)
         {
-            _catalog.Add(Blob.Create(written, upload.Size, content.Hash));
-            key = written;
+            return null;
+        }
+
+        if (content.Conflict == ConflictPolicy.Replace)
+        {
+            await _placement.ResolveNameAsync(content.Folder, content.Name, content.Conflict, null, cancellationToken);
         }
 
         if (key is null)
         {
-            return null;
+            key = written!;
+            _catalog.Add(Blob.Create(key, upload.Size, content.Hash));
         }
 
         DateTimeOffset now = _time.GetUtcNow();
@@ -199,5 +219,5 @@ public sealed class UploadCompleter
         return folder;
     }
 
-    private sealed record UploadContent(Item Folder, Upload Upload, string Name, byte[] Hash, ContentKey? Encryption);
+    private sealed record UploadContent(Item Folder, Upload Upload, string Name, byte[] Hash, ContentKey? Encryption, ConflictPolicy Conflict);
 }

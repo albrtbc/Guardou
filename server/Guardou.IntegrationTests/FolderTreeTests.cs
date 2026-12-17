@@ -18,6 +18,22 @@ public sealed class FolderTreeTests : SignedInTests
     private readonly ItemStoreProbe _probe = new();
 
     [Fact]
+    public async Task ConcurrentCopyAndMoveNeverExceedTheDepthCap()
+    {
+        ItemEntry destination = await Client.CreateFolderEntryAsync(ItemsApi.Root, "destination");
+        ItemEntry source = await Client.CreateFolderEntryAsync(ItemsApi.Root, "source");
+        ItemEntry deep = (await ChainAsync(ItemsApi.Root, Cap - 1))[^1];
+        _probe.WaitForTwoSaves = true;
+
+        Task<HttpResponseMessage> copy = Client.TransferAsync("copy", source.Id, destination.Id);
+        Task<HttpResponseMessage> move = Client.TransferAsync("move", destination.Id, deep.Id);
+        HttpStatusCode[] statuses = (await Task.WhenAll(copy, move)).Select(response => response.StatusCode).ToArray();
+
+        Assert.Contains(HttpStatusCode.BadRequest, statuses);
+        Assert.Single(statuses, status => status is HttpStatusCode.Created or HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task ConcurrentMovesCannotCreateACycle()
     {
         ItemEntry first = await Client.CreateFolderEntryAsync(ItemsApi.Root, "first");

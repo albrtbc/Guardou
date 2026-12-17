@@ -71,6 +71,11 @@ internal sealed class LocalBlobStore(StoragePaths paths) : IBlobStore
         }
     }
 
+    public long EncryptedLength(long length)
+    {
+        return ContentCipher.EncryptedLength(length);
+    }
+
     public long TotalBytes()
     {
         Directory.CreateDirectory(paths.FilesDirectory);

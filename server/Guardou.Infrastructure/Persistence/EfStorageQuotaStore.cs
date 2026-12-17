@@ -8,12 +8,14 @@ namespace Guardou.Infrastructure.Persistence;
 
 internal sealed class EfStorageQuotaStore(AppDbContext context) : IStorageQuotaStore
 {
+    public async Task<string> AccountIdAsync(string treeId, CancellationToken cancellationToken)
+    {
+        return await context.Set<Space>().Where(space => space.Id == treeId)
+            .Select(space => space.OwnerId).SingleOrDefaultAsync(cancellationToken) ?? treeId;
+    }
+
     public async Task<StorageQuota> FindAsync(string ownerId, CancellationToken cancellationToken)
     {
-        StorageQuota quota = await context.Users
-            .Where(user => user.Id == ownerId)
-            .Select(user => new StorageQuota(user.QuotaBytes, user.UsedBytes, 0))
-            .SingleAsync(cancellationToken);
         List<string> trees = await context.Set<Space>()
             .IgnoreAutoIncludes()
             .Where(space => space.OwnerId == ownerId)
@@ -24,6 +26,10 @@ internal sealed class EfStorageQuotaStore(AppDbContext context) : IStorageQuotaS
             .Join(context.Set<Item>(), upload => upload.FolderId, folder => folder.Id, (upload, folder) => new { upload.Size, folder.OwnerId })
             .Where(upload => trees.Contains(upload.OwnerId))
             .SumAsync(upload => upload.Size, cancellationToken);
+        StorageQuota quota = await context.Users
+            .Where(user => user.Id == ownerId)
+            .Select(user => new StorageQuota(user.QuotaBytes, user.UsedBytes, 0))
+            .SingleAsync(cancellationToken);
         return quota with { ReservedBytes = reserved };
     }
 }

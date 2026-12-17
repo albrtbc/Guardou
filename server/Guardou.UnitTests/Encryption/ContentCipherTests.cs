@@ -11,7 +11,7 @@ public sealed class ContentCipherTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(1)]
+    [InlineData(5)]
     [InlineData(ContentCipher.SegmentLength)]
     [InlineData(ContentCipher.SegmentLength + 1)]
     [InlineData((3 * ContentCipher.SegmentLength) + 17)]
@@ -25,6 +25,7 @@ public sealed class ContentCipherTests
         using MemoryStream output = new();
         await decrypted.CopyToAsync(output, CancellationToken);
 
+        Assert.Equal(ContentCipher.EncryptedLength(length), encrypted.LongLength);
         Assert.Equal(length, decrypted.Length);
         Assert.Equal(content, output.ToArray());
     }
