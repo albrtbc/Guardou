@@ -7,9 +7,9 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import '../../core/browser/browser_files.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../auth/session_controller.dart';
 import '../files/item_actions_menu.dart';
 import '../spaces/spaces_controller.dart';
-import 'chat_controller.dart';
 import 'chat_draft_controller.dart';
 import 'chat_message_rule.dart';
 import 'chat_service.dart';
@@ -33,6 +33,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
   late final _focus = FocusNode(onKeyEvent: _onKey);
   DateTime? _lastTyping;
   bool _sending = false;
+  int _session = 0;
 
   ChatDraftController get _draft => ref.read(chatDraftProvider(widget.spaceId).notifier);
 
@@ -65,24 +66,28 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
     setState(() {});
   }
 
-  bool get _canSend => !_sending && !_draft.isUploading && (_text.text.trim().isNotEmpty || _draft.readyIds.isNotEmpty);
+  bool get _canSend =>
+      !_sending && !_draft.hasUnresolved && (_text.text.trim().isNotEmpty || _draft.readyIds.isNotEmpty);
 
   Future<void> _send() async {
     if (!_canSend) {
       return;
     }
+    final session = _session;
     setState(() => _sending = true);
     try {
-      await ref.read(chatControllerProvider(widget.spaceId).notifier).send(_text.text, _draft.readyIds);
+      await _draft.send(_text.text);
+      if (!mounted || session != _session) {
+        return;
+      }
       _text.clear();
-      _draft.clear();
       _lastTyping = null;
     } on Exception {
-      if (mounted) {
+      if (mounted && session == _session) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).chatSendError)));
       }
     } finally {
-      if (mounted) {
+      if (mounted && session == _session) {
         setState(() => _sending = false);
         _focus.requestFocus();
       }
@@ -90,6 +95,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
   }
 
   Future<void> _attach(Offset position) async {
+    final session = _session;
     final l10n = AppLocalizations.of(context);
     final browser = ref.read(browserFilesProvider);
     final root = ref.read(spaceProvider(widget.spaceId))?.root.id;
@@ -106,14 +112,18 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
         ),
       ],
     );
-    if (!mounted) {
+    if (!mounted || session != _session || _sending) {
       return;
     }
     switch (source) {
       case _AttachSource.upload:
-        await _draft.upload(await browser.pickFiles());
+        final files = await browser.pickFiles();
+        if (mounted && session == _session && !_sending) {
+          await _draft.upload(files);
+        }
       case _AttachSource.space when root != null:
-        if (await showSpaceFilePicker(context, rootFolderId: root) case final files?) {
+        if (await showSpaceFilePicker(context, rootFolderId: root) case final files?
+            when mounted && session == _session && !_sending) {
           _draft.addExisting(files);
         }
       case _:
@@ -123,6 +133,12 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    ref.listen(sessionControllerProvider.select((session) => session.value?.id), (_, _) {
+      _session++;
+      _text.clear();
+      _lastTyping = null;
+      setState(() => _sending = false);
+    });
     final drafts = ref.watch(chatDraftProvider(widget.spaceId));
     final remaining = ChatMessageRule.maximumAttachments - drafts.length;
     return Padding(
@@ -137,7 +153,10 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
               child: Wrap(
                 spacing: 4,
                 runSpacing: 4,
-                children: [for (final draft in drafts) _DraftChip(draft: draft, onRemove: () => _draft.remove(draft))],
+                children: [
+                  for (final draft in drafts)
+                    _DraftChip(draft: draft, onRemove: _sending ? null : () => _draft.remove(draft)),
+                ],
               ),
             ),
           Row(
@@ -146,13 +165,14 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
               Builder(
                 builder: (anchor) => IconButton(
                   tooltip: l10n.chatAttach,
-                  onPressed: remaining > 0 ? () => unawaited(_attach(anchorPosition(anchor))) : null,
+                  onPressed: !_sending && remaining > 0 ? () => unawaited(_attach(anchorPosition(anchor))) : null,
                   icon: const Icon(FluentIcons.attach_24_regular),
                 ),
               ),
               Expanded(
                 child: TextField(
                   controller: _text,
+                  readOnly: _sending,
                   focusNode: _focus,
                   minLines: 1,
                   maxLines: 6,
@@ -185,7 +205,7 @@ class _DraftChip extends StatelessWidget {
   const _DraftChip({required this.draft, required this.onRemove});
 
   final ChatAttachmentDraft draft;
-  final VoidCallback onRemove;
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {

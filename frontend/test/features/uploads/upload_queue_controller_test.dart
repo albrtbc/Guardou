@@ -5,10 +5,15 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guardou/api/generated/models/conflict_policy.dart';
+import 'package:guardou/api/generated/models/item_entry.dart';
 import 'package:guardou/api/generated/models/runtime_configuration.dart';
 import 'package:guardou/api/generated/models/user_preferences.dart';
 import 'package:guardou/core/api/api_problem.dart';
 import 'package:guardou/core/browser/browser_files.dart';
+import 'package:guardou/features/auth/auth_service.dart';
+import 'package:guardou/features/auth/session_controller.dart';
+import 'package:guardou/features/chat/chat_draft_controller.dart';
+import 'package:guardou/features/chat/chat_service.dart';
 import 'package:guardou/features/configuration/configuration_controller.dart';
 import 'package:guardou/features/files/conflict_session.dart';
 import 'package:guardou/features/preferences/preferences_controller.dart';
@@ -53,10 +58,12 @@ void main() {
     ),
   ).thenAnswer(answer);
 
-  Future<ProviderContainer> queue() async {
+  Future<ProviderContainer> queue({MockChatService? chat, MockAuthService? auth}) async {
     final container = ProviderContainer(
       overrides: [
         uploadsServiceProvider.overrideWithValue(service),
+        if (chat != null) chatServiceProvider.overrideWithValue(chat),
+        if (auth != null) authServiceProvider.overrideWithValue(auth),
         configurationControllerProvider.overrideWith(_Configuration.new),
         preferencesControllerProvider.overrideWith(() => _NoPreferences()),
       ],
@@ -312,6 +319,93 @@ void main() {
     await pumpEventQueue();
 
     expect(item(container).failure, UploadFailure.storageFull);
+  });
+
+  test('retrying a removed chat upload from the queue does not restore the attachment', () async {
+    stubAppend((_) async => throw testProblem('append', status: 507));
+    final chat = stubChat();
+    when(() => chat.folder('space')).thenThrow(testProblem('folder', status: 423));
+    final container = await queue(chat: chat);
+    final drafts = chatDraftProvider('space');
+    final draft = container.read(drafts.notifier);
+    await draft.upload([file('a.bin', 10)]);
+    expect(container.read(drafts).single.status, ChatAttachmentStatus.failed);
+    draft.remove(container.read(drafts).single);
+
+    when(() => chat.folder('space')).thenAnswer((_) async => testRoot);
+    await draft.upload([file('a.bin', 10)]);
+    await pumpEventQueue();
+    final failed = container.read(drafts).single;
+    expect(failed.status, ChatAttachmentStatus.failed);
+
+    draft.remove(failed);
+    when(() => service.offset('session')).thenAnswer((_) async => 0);
+    stubAppend((_) async {});
+    container.read(uploadQueueProvider.notifier).resume(item(container).id);
+    await pumpEventQueue();
+
+    expect(item(container).status, UploadStatus.completed);
+    expect(container.read(drafts), isEmpty);
+  });
+
+  test('shared space drafts and uploads end with the signed-in account', () async {
+    final auth = MockAuthService();
+    final chat = stubChat();
+    final bob = testUser.copyWith(id: 'bob-id');
+    when(auth.restore).thenAnswer((_) async => testUser);
+    when(auth.logout).thenAnswer((_) async => null);
+    when(() => auth.login(username: 'bob', password: 'pass', rememberMe: false)).thenAnswer((_) async => bob);
+    when(() => chat.folder('shared')).thenAnswer((_) async => testRoot);
+    final container = await queue(chat: chat, auth: auth);
+    await container.read(sessionControllerProvider.future);
+    final session = container.read(sessionControllerProvider.notifier);
+    final drafts = chatDraftProvider('shared');
+    final draft = container.read(drafts.notifier);
+    late CancelToken token;
+    var attempts = 0;
+    stubAppend((invocation) async {
+      switch (++attempts) {
+        case 1:
+          return;
+        case 2:
+          throw testProblem('append', status: 507);
+        default:
+          token = invocation.namedArguments[#cancelToken] as CancelToken;
+          await appendUntilCancelled(invocation);
+      }
+    });
+    await draft.upload([file('a.bin', 10), file('failed.bin', 10), file('active.bin', 10)]);
+    await pumpEventQueue();
+    await session.refresh();
+    expect(container.read(uploadQueueProvider).items.map((item) => item.status), [
+      UploadStatus.completed,
+      UploadStatus.failed,
+      UploadStatus.uploading,
+    ]);
+    final failedId = item(container, 1).id;
+    final folder = Completer<ItemEntry>();
+    when(() => chat.folder('shared')).thenAnswer((_) => folder.future);
+    final pending = draft.upload([file('late.bin', 10)]);
+
+    await session.logout();
+    expect(token.isCancelled, isTrue);
+    await session.login(username: 'bob', password: 'pass', rememberMe: false);
+    folder.complete(testRoot);
+    await pending;
+    container.read(uploadQueueProvider.notifier).resume(failedId);
+    await pumpEventQueue();
+    expect(container.read(drafts), isEmpty);
+    expect(container.read(uploadQueueProvider).items, isEmpty);
+    verify(() => service.start(any(), any(), any())).called(3);
+    verifyNever(() => service.offset(any()));
+    verifyNever(() => service.cancel(any()));
+
+    container.read(drafts.notifier).addExisting([testEntry('bob.bin')]);
+    await session.refresh();
+    expect(container.read(drafts), isEmpty);
+    container.read(drafts.notifier).addExisting([testEntry('admin.bin')]);
+    session.expire();
+    expect(container.read(drafts), isEmpty);
   });
 
   test('cancels the server session of a failed upload when the finished rows are cleared', () async {

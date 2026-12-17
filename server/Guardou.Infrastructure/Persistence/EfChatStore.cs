@@ -1,5 +1,6 @@
 using Guardou.Application.Chat;
 using Guardou.Domain.Chat;
+using Guardou.Domain.Files;
 using Microsoft.EntityFrameworkCore;
 
 namespace Guardou.Infrastructure.Persistence;
@@ -22,6 +23,15 @@ internal sealed class EfChatStore(AppDbContext context) : IChatStore
     public Task<ChatMessage?> FindAsync(string spaceId, long id, CancellationToken cancellationToken)
     {
         return Messages.SingleOrDefaultAsync(message => message.Id == id && message.SpaceId == spaceId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Item>> UnsharedUploadsAsync(ChatMessage message, Guid folderId, CancellationToken cancellationToken)
+    {
+        List<Guid> ids = message.Attachments.Select(attachment => attachment.ItemId).ToList();
+        return await context.Set<Item>()
+            .Where(item => item.OwnerId == message.SpaceId && item.ParentId == folderId && item.Kind == ItemKind.File && ids.Contains(item.Id))
+            .Where(item => !context.Set<ChatAttachment>().Any(attachment => attachment.ItemId == item.Id && attachment.MessageId != message.Id))
+            .ToListAsync(cancellationToken);
     }
 
     public Task<ChatRead?> FindReadAsync(string spaceId, string userId, CancellationToken cancellationToken)

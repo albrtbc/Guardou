@@ -1,4 +1,5 @@
 using Guardou.Application.Files;
+using Guardou.Application.Persistence;
 using Guardou.Application.Realtime;
 using Guardou.Application.Spaces;
 using Guardou.Application.Users;
@@ -22,6 +23,7 @@ public sealed class ChatService
     private readonly ContentKeys _keys;
     private readonly IMessageCipher _cipher;
     private readonly ChatFolders _folders;
+    private readonly IWriteTransactions _transactions;
     private readonly IRealtimeEvents _events;
     private readonly TimeProvider _time;
 
@@ -36,6 +38,7 @@ public sealed class ChatService
         ContentKeys keys,
         IMessageCipher cipher,
         ChatFolders folders,
+        IWriteTransactions transactions,
         IRealtimeEvents events,
         TimeProvider time)
     {
@@ -49,6 +52,7 @@ public sealed class ChatService
         _keys = keys;
         _cipher = cipher;
         _folders = folders;
+        _transactions = transactions;
         _events = events;
         _time = time;
     }
@@ -93,14 +97,24 @@ public sealed class ChatService
 
     public async Task DeleteAsync(string userId, string spaceId, long messageId, CancellationToken cancellationToken)
     {
+        (Space space, ItemRemover.Removal removal) = await _transactions.RunAsync(
+            () => DeleteInTransactionAsync(userId, spaceId, messageId, cancellationToken), cancellationToken);
+        _remover.CleanUp(removal);
+        await ChangedAsync(space, [messageId], cancellationToken);
+    }
+
+    private async Task<(Space, ItemRemover.Removal)> DeleteInTransactionAsync(
+        string userId, string spaceId, long messageId, CancellationToken cancellationToken)
+    {
         Space space = await _access.FindOpenSpaceAsync(userId, spaceId, cancellationToken);
         ChatMessage message = await _chat.FindAsync(space.Id, messageId, cancellationToken)
             ?? throw new ChatMessageNotFoundException(messageId);
-        IReadOnlyList<Item> uploads = await UploadsOfAsync(space, message, cancellationToken);
+        IReadOnlyList<Item> uploads = message.Attachments.Count > 0 && await _folders.ActiveAsync(space, cancellationToken) is { } folder
+            ? await _chat.UnsharedUploadsAsync(message, folder.Id, cancellationToken)
+            : [];
         _chat.Remove(message);
         await _chat.SaveAsync(cancellationToken);
-        await _remover.RemoveAsync(uploads, cancellationToken);
-        await ChangedAsync(space, [message.Id], cancellationToken);
+        return (space, await _remover.RemoveInTransactionAsync(uploads, cancellationToken));
     }
 
     public async Task MarkReadAsync(string userId, string spaceId, CancellationToken cancellationToken)
@@ -121,8 +135,14 @@ public sealed class ChatService
 
     public async Task<ItemEntry> FolderAsync(string userId, string spaceId, CancellationToken cancellationToken)
     {
-        Space space = await _access.FindOpenSpaceAsync(userId, spaceId, cancellationToken);
-        return await _entries.CreateAsync(await _folders.EnsureAsync(space, cancellationToken), userId, cancellationToken);
+        Item folder = await _transactions.RunAsync(
+            async () =>
+            {
+                Space space = await _access.FindOpenSpaceAsync(userId, spaceId, cancellationToken);
+                return await _folders.EnsureAsync(space, cancellationToken);
+            },
+            cancellationToken);
+        return await _entries.CreateAsync(folder, userId, cancellationToken);
     }
 
     private async Task MarkReadAsync(string spaceId, string userId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -150,17 +170,6 @@ public sealed class ChatService
         }
 
         return ids;
-    }
-
-    private async Task<IReadOnlyList<Item>> UploadsOfAsync(Space space, ChatMessage message, CancellationToken cancellationToken)
-    {
-        if (space.ChatFolderId is not { } folderId)
-        {
-            return [];
-        }
-
-        IReadOnlyList<Item> attached = await _items.FindManyAsync(space.Id, message.Attachments.Select(attachment => attachment.ItemId).ToList(), cancellationToken);
-        return attached.Where(item => item.ParentId == folderId).ToList();
     }
 
     private async Task<string> SealAsync(Space space, string text, CancellationToken cancellationToken)

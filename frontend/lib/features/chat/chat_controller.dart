@@ -71,7 +71,11 @@ class ChatController extends AsyncNotifier<ChatState> {
   }
 
   Future<void> send(String text, List<String> attachmentIds) async {
+    final session = ref;
     final message = await _service.send(spaceId, text, attachmentIds);
+    if (!session.mounted) {
+      return;
+    }
     final current = state.value;
     if (current != null) {
       state = AsyncData(current.merged([message], const {}));

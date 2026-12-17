@@ -43,8 +43,12 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
 
   Future<void> _resolve(UploadConflictRequest conflict) async {
     await Future<void>.delayed(Duration.zero);
-    if (mounted) {
-      _queue.resolveConflict(await showConflictDialog(context, conflict.name));
+    if (!mounted || ref.read(uploadQueueProvider).conflict != conflict) {
+      return;
+    }
+    final decision = await showConflictDialog(context, conflict.name);
+    if (mounted && ref.read(uploadQueueProvider).conflict == conflict) {
+      _queue.resolveConflict(decision);
     }
   }
 

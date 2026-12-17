@@ -1,24 +1,34 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:guardou/api/generated/models/chat_message_entry.dart';
+import 'package:guardou/api/generated/models/conflict_policy.dart';
+import 'package:guardou/api/generated/models/item_entry.dart';
 import 'package:guardou/api/generated/models/item_kind.dart';
 import 'package:guardou/api/generated/models/item_type.dart';
 import 'package:guardou/api/generated/models/preview_size.dart';
 import 'package:guardou/api/generated/models/space_entry.dart';
 import 'package:guardou/api/generated/models/space_summary.dart';
 import 'package:guardou/api/generated/models/user_summary.dart';
+import 'package:guardou/core/api/api_problem.dart';
+import 'package:guardou/core/browser/browser_files.dart';
 import 'package:guardou/core/realtime/realtime_event.dart';
 import 'package:guardou/features/chat/chat_composer.dart';
+import 'package:guardou/features/chat/chat_draft_controller.dart';
 import 'package:guardou/features/chat/chat_media_grid.dart';
 import 'package:guardou/features/chat/chat_message_tile.dart';
 import 'package:guardou/features/chat/space_chat_view.dart';
+import 'package:guardou/features/uploads/uploads_service.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/test_app.dart';
+
+class _MockUploads extends Mock implements UploadsService {}
 
 void main() {
   setUpAll(() => registerFallbackValue(CancelToken()));
@@ -112,13 +122,131 @@ void main() {
         find.descendant(of: find.byType(ChatComposer), matching: find.byType(TextField)),
         'Hi Bob',
       );
+      await tester.pump();
       await tester.tap(find.byIcon(FluentIcons.send_24_regular));
       await tester.pumpAndSettle();
 
       expect(find.text('Hi Bob'), findsOneWidget);
+      verify(() => chat.send('space-id', 'Hi Bob', const [])).called(1);
       verify(() => chat.typing('space-id')).called(1);
     });
   }
+
+  testWidgets('acknowledges only submitted attachments after leaving chat', (tester) async {
+    final chat = stubChat();
+    final pending = Completer<ChatMessageEntry>();
+    when(() => chat.send(summary.id, '', [plan.id])).thenAnswer((_) => pending.future);
+    final container = await pumpRoutedApp(
+      tester,
+      location: '/spaces/space-id/chat',
+      size: const Size(390, 844),
+      overrides: serviceOverrides(
+        auth: MockAuthService(),
+        chat: chat,
+        spaces: stubSpaces(spaces: [family()]),
+      ),
+    );
+    final draft = container.read(chatDraftProvider(summary.id).notifier)..addExisting([plan]);
+    await tester.pump();
+    await tester.tap(find.byIcon(FluentIcons.send_24_regular));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    final other = testEntry('other.pdf', id: 'later');
+    draft.addExisting([other]);
+    pending.complete(
+      ChatMessageEntry(id: 5, sender: admin, created: DateTime.now().toUtc(), text: '', attachments: [plan]),
+    );
+    await tester.pumpAndSettle();
+    verify(() => chat.send(summary.id, '', [plan.id])).called(1);
+    expect(draft.readyIds, [other.id]);
+  });
+
+  testWidgets('keeps the message and attachments until a full-storage retry completes', (tester) async {
+    final chat = stubChat();
+    final uploads = _MockUploads();
+    final bytes = Uint8List(5);
+    final local = LocalFile(name: 'note.txt', size: bytes.length, readRange: (_, _) async => bytes);
+    final note = testEntry(local.name, id: 'note-id');
+    final folder = Completer<ItemEntry>();
+    final retry = Completer<ItemEntry>();
+    final sending = Completer<ChatMessageEntry>();
+    when(() => chat.folder(summary.id)).thenAnswer((_) => folder.future);
+    when(() => uploads.start(root.id, local, ConflictPolicy.rename)).thenAnswer((_) async => 'session');
+    Future<void> append() => uploads.append(
+      'session',
+      0,
+      bytes,
+      cancelToken: any(named: 'cancelToken'),
+      onProgress: any(named: 'onProgress'),
+    );
+    when(append).thenAnswer((_) async {});
+    when(
+      () => uploads.complete('session', ConflictPolicy.rename),
+    ).thenThrow(testProblem('complete', status: 507, codes: [ApiProblem.storageFullCode]));
+    when(() => uploads.offset('session')).thenAnswer((_) async => bytes.length);
+    when(() => chat.send(summary.id, 'See both', [plan.id, note.id])).thenAnswer((_) => sending.future);
+    final container = await pumpRoutedApp(
+      tester,
+      location: '/spaces/space-id/chat',
+      size: const Size(390, 844),
+      overrides: [
+        ...serviceOverrides(
+          auth: MockAuthService(),
+          chat: chat,
+          spaces: stubSpaces(spaces: [family()]),
+        ),
+        uploadsServiceProvider.overrideWithValue(uploads),
+      ],
+    );
+    final drafts = chatDraftProvider(summary.id);
+    final draft = container.read(drafts.notifier)..addExisting([plan, plan]);
+    final send = find.widgetWithIcon(IconButton, FluentIcons.send_24_regular);
+    final input = find.descendant(of: find.byType(ChatComposer), matching: find.byType(TextField));
+    await tester.enterText(input, 'See both');
+    final upload = draft.upload([local, local]);
+    await tester.pump();
+    expect(tester.widget<IconButton>(send).onPressed, isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    verifyNever(() => chat.send(any(), any(), any()));
+    draft.remove(container.read(drafts).last);
+    folder.complete(root);
+    await upload;
+    await tester.pumpAndSettle();
+    expect(container.read(drafts).last.status, ChatAttachmentStatus.failed);
+    expect(tester.widget<IconButton>(send).onPressed, isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    verifyNever(() => chat.send(any(), any(), any()));
+
+    when(() => uploads.complete('session', ConflictPolicy.rename)).thenAnswer((_) => retry.future);
+    await tester.tap(find.byIcon(FluentIcons.arrow_clockwise_24_regular));
+    await tester.pump();
+    expect(container.read(drafts).last.status, ChatAttachmentStatus.uploading);
+    expect(tester.widget<IconButton>(send).onPressed, isNull);
+    retry.complete(note);
+    await tester.pumpAndSettle();
+
+    verify(() => uploads.start(root.id, local, ConflictPolicy.rename)).called(1);
+    verify(append).called(1);
+    verify(() => uploads.offset('session')).called(1);
+    expect(draft.readyIds, [plan.id, note.id]);
+    await tester.tap(send);
+    await tester.pump();
+    expect(tester.widget<TextField>(input).readOnly, isTrue);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, FluentIcons.attach_24_regular)).onPressed, isNull);
+    sending.complete(
+      ChatMessageEntry(
+        id: 2,
+        sender: admin,
+        created: DateTime.now().toUtc(),
+        text: 'See both',
+        attachments: [plan, note],
+      ),
+    );
+    await tester.pumpAndSettle();
+    verify(() => chat.send(summary.id, 'See both', [plan.id, note.id])).called(1);
+    expect(container.read(drafts), isEmpty);
+    expect(find.byType(ChatMessageTile), findsOneWidget);
+  });
 
   testWidgets('groups the media of a message and aligns the own messages at the end', (tester) async {
     final photos = [
@@ -201,11 +329,17 @@ void main() {
   testWidgets('opens the chat page from a space folder in portrait', (tester) async {
     final chat = stubChat(messages: [hello]);
     await pumpChat(tester, chat, location: '/folders/space-root', size: const Size(390, 844));
+    expect(find.byType(FloatingActionButton), findsOneWidget);
 
     await tester.tap(find.byIcon(FluentIcons.chat_24_regular).first);
     await tester.pumpAndSettle();
 
     expect(find.text('Family · Chat'), findsOneWidget);
     expect(find.text('Hello family'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    await tester.tap(find.byIcon(FluentIcons.folder_open_24_regular));
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingActionButton), findsOneWidget);
   });
 }

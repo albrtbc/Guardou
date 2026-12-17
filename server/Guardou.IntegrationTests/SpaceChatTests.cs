@@ -68,24 +68,77 @@ public sealed class SpaceChatTests : SignedInTests
     }
 
     [Fact]
-    public async Task AnyMemberDeletesAMessageAndItsUploads()
+    public async Task ConcurrentFirstUseKeepsExistingChatFolderNamesVisible()
+    {
+        SpaceEntry space = await SharedSpaceAsync();
+        ItemEntry existing = await Client.CreateFolderEntryAsync(space.Root.Id, ".chatfiles");
+        ItemEntry file = await Client.UploadEntryAsync(existing.Id, "plan.txt", "plan");
+        ItemEntry numbered = await Client.UploadEntryAsync(space.Root.Id, ".chatfiles (1)", "notes");
+        using HttpClient bob = await SignInAsBobAsync();
+
+        ItemEntry[] folders = await Task.WhenAll(Client.ChatFolderAsync(space.Id), bob.ChatFolderAsync(space.Id));
+        Assert.Equal(folders[0].Id, folders[1].Id);
+        Assert.Equal(".chatfiles (2)", folders[0].Name);
+        ChatMessageEntry message = await bob.SendMessageEntryAsync(space.Id, "Plan", file.Id, numbered.Id);
+        (await Client.DeleteMessageAsync(space.Id, message.Id)).EnsureSuccessStatusCode();
+
+        Assert.Equal([existing.Name, numbered.Name], (await Client.GetItemAsync(space.Root.Id)).Names());
+        Assert.Equal([file.Name], (await Client.GetItemAsync(existing.Id)).Names());
+        Assert.Equal("plan"u8.ToArray(), await Client.GetByteArrayAsync($"/api/items/{file.Id}/download", CancellationToken));
+        Assert.Equal("notes"u8.ToArray(), await Client.GetByteArrayAsync($"/api/items/{numbered.Id}/download", CancellationToken));
+    }
+
+    [Fact]
+    public async Task AnyMemberDeletesAMessageAndOnlyItsUnsharedUploads()
     {
         SpaceEntry space = await SharedSpaceAsync();
         ItemEntry referenced = await Client.UploadEntryAsync(space.Root.Id, "plan.txt", "plan");
         ItemEntry folder = await Client.ChatFolderAsync(space.Id);
-        ItemEntry uploaded = await Client.UploadEntryAsync(folder.Id, "photo.txt", "photo");
-        ChatMessageEntry message = await Client.SendMessageEntryAsync(space.Id, "Files", referenced.Id, uploaded.Id);
+        ItemEntry uploaded = await Client.UploadEntryAsync(folder.Id, "copy.txt", "plan");
+        ItemEntry photo = await Client.UploadEntryAsync(folder.Id, "photo.txt", "photo");
+        ChatMessageEntry message = await Client.SendMessageEntryAsync(space.Id, "Files", referenced.Id, uploaded.Id, photo.Id);
         using HttpClient bob = await SignInAsBobAsync();
+        ChatMessageEntry other = await bob.SendMessageEntryAsync(space.Id, "Again", uploaded.Id);
+        Assert.Equal(2, BlobFiles().Count);
 
         HttpResponseMessage deleted = await bob.DeleteMessageAsync(space.Id, message.Id);
         HttpResponseMessage again = await bob.DeleteMessageAsync(space.Id, message.Id);
 
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        Assert.Equal([uploaded.Id], (await Client.ListMessagesAsync(space.Id)).Single().Attachments.Select(item => item.Id));
+        Assert.Equal("plan", await Client.GetStringAsync($"/api/items/{uploaded.Id}/download", CancellationToken));
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync($"/api/items/{photo.Id}", CancellationToken)).StatusCode);
+        Assert.Single(BlobFiles());
+
+        (await Client.DeleteMessageAsync(space.Id, other.Id)).EnsureSuccessStatusCode();
         Assert.Empty(await Client.ListMessagesAsync(space.Id));
         Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync($"/api/items/{uploaded.Id}", CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync($"/api/items/{referenced.Id}", CancellationToken)).StatusCode);
+        Assert.Equal("plan", await Client.GetStringAsync($"/api/items/{referenced.Id}/download", CancellationToken));
+        Assert.Single(BlobFiles());
         Assert.Empty(await TrashOfAsync(space.Id));
+    }
+
+    [Fact]
+    public async Task LockedAndRemovedMembersCannotGetTheFolderOrDeleteUploads()
+    {
+        SpaceEntry space = await Client.CreateEncryptedSpaceAsync("Vault", Passphrase);
+        ItemEntry folder = await Client.ChatFolderAsync(space.Id);
+        ItemEntry file = await Client.UploadEntryAsync(folder.Id, "note.txt", "note");
+        ChatMessageEntry message = await Client.SendMessageEntryAsync(space.Id, "Note", file.Id);
+        string bobId = (await Client.FindUserAsync(BobUsername)).Id;
+        using HttpClient bob = await SignInAsBobAsync();
+        string path = $"/api/spaces/{space.Id}/chat/folder";
+
+        (await Client.AddMemberAsync(space.Id, bobId)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Locked, (await bob.PostAsync(path, null, CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Locked, (await bob.DeleteMessageAsync(space.Id, message.Id)).StatusCode);
+        (await Client.RemoveMemberAsync(space.Id, bobId)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.PostAsync(path, null, CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.DeleteMessageAsync(space.Id, message.Id)).StatusCode);
+
+        Assert.Equal(file.Id, (await Client.ListMessagesAsync(space.Id)).Single().Attachments.Single().Id);
+        Assert.Equal("note", await Client.GetStringAsync($"/api/items/{file.Id}/download", CancellationToken));
     }
 
     [Fact]
@@ -146,6 +199,11 @@ public sealed class SpaceChatTests : SignedInTests
 
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         Assert.Equal(0, await MessageCountAsync());
+    }
+
+    private protected override TestServerFactory CreateFactory()
+    {
+        return TestServerFactory.WithoutTaskWorkers();
     }
 
     private async Task<SpaceEntry> SharedSpaceAsync()

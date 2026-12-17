@@ -34,18 +34,35 @@ class UploadQueueController extends Notifier<UploadQueueState> {
 
   @override
   UploadQueueState build() {
+    final guard = ref.read(browserUnloadGuardProvider);
     listenSelf((previous, next) {
       if (previous?.isActive != next.isActive) {
-        ref.read(browserUnloadGuardProvider).warn(enabled: next.isActive);
+        guard.warn(enabled: next.isActive);
       }
     });
-    ref.onDispose(() => _refresh?.cancel());
+    ref.onDispose(() {
+      for (final job in _jobs.values) {
+        job.run?.stop();
+      }
+      _jobs.clear();
+      for (final conflict in _conflicts) {
+        conflict.resolve(null);
+      }
+      _conflicts.clear();
+      _refresh?.cancel();
+      _refresh = null;
+      guard.warn(enabled: false);
+    });
     return const UploadQueueState();
   }
 
   List<int> enqueue(String folderId, List<LocalFile> files, {ConflictPolicy? conflict}) {
     final remembered = conflict ?? ref.read(preferencesControllerProvider).value?.uploadConflictPolicy.policy;
-    final batch = ConflictSession(_askConflict, remembered: remembered);
+    final session = ref;
+    final batch = ConflictSession(
+      (name) => session.mounted ? _askConflict(name) : Future.value(null),
+      remembered: remembered,
+    );
     final jobs = [for (final file in files) _UploadJob(_nextId++, file, folderId, batch)];
     _jobs.addAll({for (final job in jobs) job.id: job});
     state = state.withItems([
@@ -143,11 +160,15 @@ class UploadQueueController extends Notifier<UploadQueueState> {
         _update(job.id, (item) => _unplaced(job, item));
         return;
       }
-      if (!await _send(job, run, sessionId, resuming ? await _service.offset(sessionId) : 0)) {
+      final offset = resuming ? await _service.offset(sessionId) : 0;
+      if (run.isStopped || !await _send(job, run, sessionId, offset) || run.isStopped) {
         _forgetSessionIfCancelled(job);
         return;
       }
       final entry = await _complete(job, sessionId);
+      if (!_current(job)) {
+        return;
+      }
       if (entry == null) {
         _forgetSession(job);
       }
@@ -160,11 +181,16 @@ class UploadQueueController extends Notifier<UploadQueueState> {
       if (job.run == run) {
         job.run = null;
       }
-      _pump();
+      if (_current(job)) {
+        _pump();
+      }
     }
   }
 
-  Future<String?> _startSession(_UploadJob job) => job.batch.run(job.file.name, (policy) async {
+  Future<String?> _startSession(_UploadJob job) => job.batch.run<String?>(job.file.name, (policy) async {
+    if (!_current(job)) {
+      return null;
+    }
     final id = await _service.start(job.folderId, job.file, policy);
     job.policy = policy;
     return id;
@@ -175,6 +201,9 @@ class UploadQueueController extends Notifier<UploadQueueState> {
     final chunkSize = configuration.uploadChunkSizeMb * _bytesPerMegabyte;
     final rate = TransferRate(offset);
     for (var start = offset; start < job.file.size; start += chunkSize) {
+      if (run.isStopped) {
+        return false;
+      }
       final end = min(start + chunkSize, job.file.size);
       final chunk = await job.file.readRange(start, end);
       if (run.isStopped) {
@@ -199,7 +228,10 @@ class UploadQueueController extends Notifier<UploadQueueState> {
         rethrow;
       }
     }
-    return job.batch.run(job.file.name, (policy) => _service.complete(sessionId, policy));
+    return job.batch.run<ItemEntry?>(
+      job.file.name,
+      (policy) async => _current(job) ? await _service.complete(sessionId, policy) : null,
+    );
   }
 
   UploadItem _unplaced(_UploadJob job, UploadItem item) => job.batch.cancelled ? item.cancelled() : item.skipped();
@@ -252,7 +284,10 @@ class UploadQueueController extends Notifier<UploadQueueState> {
 
   bool _isUploading(_UploadJob job) => _statusOf(job) == UploadStatus.uploading;
 
-  UploadStatus? _statusOf(_UploadJob job) => state.items.where((item) => item.id == job.id).firstOrNull?.status;
+  bool _current(_UploadJob job) => _jobs[job.id] == job;
+
+  UploadStatus? _statusOf(_UploadJob job) =>
+      _current(job) ? state.items.where((item) => item.id == job.id).firstOrNull?.status : null;
 
   void _update(int id, UploadItem Function(UploadItem item) change) =>
       state = state.withItems([for (final item in state.items) item.id == id ? change(item) : item]);

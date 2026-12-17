@@ -1,5 +1,4 @@
 using Guardou.Application.Files;
-using Guardou.Application.Persistence;
 using Guardou.Application.Spaces;
 using Guardou.Domain.Chat;
 using Guardou.Domain.Files;
@@ -11,33 +10,30 @@ internal sealed class ChatFolders(
     IItemStore items,
     OwnedItems owned,
     ISpaceStore spaces,
-    IWriteTransactions transactions,
+    ItemPlacement placement,
     TimeProvider time)
 {
-    public async Task<Item> EnsureAsync(Space space, CancellationToken cancellationToken)
+    public async Task<Item?> ActiveAsync(Space space, CancellationToken cancellationToken)
     {
-        return await ActiveAsync(space, cancellationToken)
-            ?? await transactions.RunAsync(() => CreateAsync(space, cancellationToken), cancellationToken);
-    }
-
-    private async Task<Item?> ActiveAsync(Space space, CancellationToken cancellationToken)
-    {
-        return space.ChatFolderId is { } id && await owned.TryFindActiveAsync(space.Id, id, cancellationToken) is { } path
-            ? path.Item
+        return space.ChatFolderId is { } id
+            && await owned.TryFindActiveAsync(space.Id, id, cancellationToken) is { Item: { IsFolder: true, IsRoot: false } folder }
+            ? folder
             : null;
     }
 
-    private async Task<Item> CreateAsync(Space space, CancellationToken cancellationToken)
+    public async Task<Item> EnsureAsync(Space space, CancellationToken cancellationToken)
     {
-        Item root = await owned.RootAsync(space.Id, cancellationToken);
-        Item? folder = await items.FindChildAsync(root.Id, ChatMessageRule.FolderName, cancellationToken);
-        if (folder is null)
+        if (await ActiveAsync(space, cancellationToken) is { } existing)
         {
-            folder = Item.CreateFolder(root, ChatMessageRule.FolderName, createdBy: null, time.GetUtcNow());
-            items.Add(folder);
-            await items.SaveAsync(cancellationToken);
+            return existing;
         }
 
+        Item root = await owned.RootAsync(space.Id, cancellationToken);
+        string name = await placement.ResolveNameAsync(root, ChatMessageRule.FolderName, ConflictPolicy.Rename, null, cancellationToken)
+            ?? throw ItemConflictException.ForName(ChatMessageRule.FolderName);
+        Item folder = Item.CreateFolder(root, name, createdBy: null, time.GetUtcNow());
+        items.Add(folder);
+        await items.SaveAsync(cancellationToken);
         space.UseChatFolder(folder.Id);
         await spaces.SaveAsync(cancellationToken);
         return folder;
