@@ -1,0 +1,91 @@
+---
+sidebar_position: 3
+description: Spaces that keep their files and names encrypted on the disk
+---
+
+# Encrypted spaces
+
+An encrypted space is a [space](./spaces) that keeps its files, the names of its files and folders, and its previews encrypted on the disk. A passphrase protects the space.
+
+:::danger
+
+The server does not keep the passphrase, and nobody can reset it. If all users forget the passphrase, the files of the space are lost. An admin cannot recover them.
+
+:::
+
+## Create an encrypted space
+
+1. In the left navigation, under **Spaces**, click **New space**.
+2. Type a name, then select a color and an icon.
+3. Turn on **Encrypt the files**.
+4. Type the passphrase two times. The passphrase must have 8 to 1024 characters.
+5. Click **Create**.
+
+You can encrypt only a new space. You cannot encrypt or decrypt a space after you create it. To encrypt files that you have, create an encrypted space and copy the files into it.
+
+The left navigation shows a lock icon next to an encrypted space.
+
+## Unlock and lock
+
+Each user, also the owner, must unlock the space before they can use it. When you open a locked space, Guardou asks for the passphrase.
+
+To lock the space before the time limit, select **Lock** in the space menu.
+
+Guardou locks the space again for a user:
+
+- After 15 minutes without activity in the space. An admin can change this time with `ENCRYPTED_SPACE_IDLE_MINUTES` (refer to [Environment variables](../administration/environment-variables#encrypted-spaces)).
+- When the user logs out.
+- When the owner removes the user from the space, or the user leaves.
+- When Guardou restarts. Then all spaces are locked for all users.
+
+Unlock attempts have the same rate limit as the login.
+
+While a space is locked for you, its files and folders do not show in **Recent**, **Starred** and the search.
+
+## Change the passphrase
+
+The owner selects **Change passphrase** in the space menu, then types the current passphrase and the new passphrase. The change applies to all members. Tell the members the new passphrase.
+
+The owner can delete an encrypted space without the passphrase.
+
+## What Guardou encrypts
+
+- The content of each file.
+- The names of the files and folders.
+- The previews.
+- The text of the chat messages.
+
+Guardou uses AES-256-GCM. The passphrase protects a random key for each space. The download of a part of a file (for example, when you skip forward in a video) also works in an encrypted space.
+
+Search works in an encrypted space only while it is unlocked for you.
+
+## Gaps
+
+Guardou encrypts the data on the server. The encryption protects the data on the disk and in backups. It does not protect the data from a person who controls the running server. Make sure that you know these gaps before you put sensitive files in an encrypted space.
+
+### Data that Guardou does not encrypt
+
+- The name, icon, color, owner and members of the space.
+- The size of each file, and the size of each folder.
+- The dates: created, changed and deleted.
+- The structure of the folders: which item is in which folder, and which items are files or folders.
+- Which user created each item, and which items each user opened or starred.
+- The length of each name. An encrypted name is longer when the name is longer.
+- The date of each file in the path on the disk (`files/<space>/<year>/<month>/<day>/`).
+- For each chat message: the sender, the date, the length of the text and the attached files. Which user read the chat, and when.
+
+### Data that is not encrypted for a short time
+
+- **Uploads that are not complete.** While an upload continues, its content is not encrypted in `cache/uploads`. Its name and folder path are not encrypted in the database. Guardou encrypts the file when the upload completes, and then deletes the upload. If an upload stops and nobody completes it, Guardou deletes it after the upload expiry.
+- **Previews while Guardou makes them.** To make a preview, Guardou writes a temporary copy of the file, without encryption, in `cache/tmp`. It deletes the copy when the preview is complete.
+
+### Data in the memory of the server
+
+- While a user has the space unlocked, the key of the space is in the memory of the server. A person who controls the server or the container at that time can read the files.
+- The server decrypts the files when it sends them. Use HTTPS (refer to [Reverse proxy](../administration/reverse-proxy)) so that nobody can read the files on the network.
+
+### Work that needs an unlocked space
+
+- Copies to or from an encrypted space run in the background. If the space locks before the copy starts, the copy fails. Do the copy again.
+- If the space locks before Guardou makes a preview, the file has no preview until a user opens the space and the file again.
+- The task list of the admin shows "Encrypted item" in place of the names of encrypted files.

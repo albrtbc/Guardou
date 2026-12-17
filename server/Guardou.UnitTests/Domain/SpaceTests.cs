@@ -9,7 +9,7 @@ public sealed class SpaceTests
     [Fact]
     public void GivesAccessToTheOwnerAndTheMembers()
     {
-        Space space = Space.Create(new SpaceLook("Family", "home", "blue"), "owner", Now);
+        Space space = Space.Create(new SpaceLook("Family", "home", "blue"), "owner", Now, keyEnvelope: null);
 
         space.AddMember("member", Now);
         space.AddMember("member", Now);
@@ -24,13 +24,28 @@ public sealed class SpaceTests
     [Fact]
     public void RemovesAMember()
     {
-        Space space = Space.Create(new SpaceLook("Family", "home", "blue"), "owner", Now);
+        Space space = Space.Create(new SpaceLook("Family", "home", "blue"), "owner", Now, keyEnvelope: null);
         space.AddMember("member", Now);
 
         space.RemoveMember("member");
 
         Assert.False(space.HasAccess("member"));
         Assert.Empty(space.Members);
+    }
+
+    [Fact]
+    public void ChangesOnlyTheKeyOfAnEncryptedSpace()
+    {
+        SpaceLook look = new("Family", "home", "blue");
+        Space plain = Space.Create(look, "owner", Now, keyEnvelope: null);
+        Space encrypted = Space.Create(look, "owner", Now, new SpaceKeyEnvelope(1, [1], [2]));
+        SpaceKeyEnvelope changed = new(2, [3], [4]);
+
+        encrypted.ChangeKeyEnvelope(changed);
+
+        Assert.False(plain.IsEncrypted);
+        Assert.Same(changed, encrypted.KeyEnvelope);
+        Assert.Throws<InvalidOperationException>(() => plain.ChangeKeyEnvelope(changed));
     }
 
     [Theory]

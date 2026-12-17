@@ -1,3 +1,4 @@
+using Guardou.Application.Spaces;
 using Guardou.Domain.Files;
 using Guardou.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -10,11 +11,14 @@ namespace Guardou.Infrastructure.Persistence;
 
 internal sealed class AppDbContext : IdentityDbContext<ApplicationUser>, IDataProtectionKeyContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options)
+    public AppDbContext(DbContextOptions<AppDbContext> options, SpaceKeyRing spaceKeys)
         : base(options)
     {
+        SpaceKeys = spaceKeys;
         SavingChanges += (_, _) => StampItemVersions();
     }
+
+    public SpaceKeyRing SpaceKeys { get; }
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 

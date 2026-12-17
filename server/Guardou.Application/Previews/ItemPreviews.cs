@@ -1,4 +1,5 @@
 using Guardou.Application.Files;
+using Guardou.Application.Spaces;
 using Guardou.Application.Tasks;
 using Guardou.Domain.Files;
 using Guardou.Domain.Previews;
@@ -13,14 +14,22 @@ public sealed class ItemPreviews
     private readonly IPreviewRenderer _renderer;
     private readonly IPreviewCache _cache;
     private readonly PreviewTasks _previewTasks;
+    private readonly ContentKeys _keys;
 
-    internal ItemPreviews(AccessibleItems items, ITaskStore tasks, IPreviewRenderer renderer, IPreviewCache cache, PreviewTasks previewTasks)
+    internal ItemPreviews(
+        AccessibleItems items,
+        ITaskStore tasks,
+        IPreviewRenderer renderer,
+        IPreviewCache cache,
+        PreviewTasks previewTasks,
+        ContentKeys keys)
     {
         _items = items;
         _tasks = tasks;
         _renderer = renderer;
         _cache = cache;
         _previewTasks = previewTasks;
+        _keys = keys;
     }
 
     public Task<Stream?> OpenAsync(string userId, string id, PreviewSize size, CancellationToken cancellationToken)
@@ -41,7 +50,7 @@ public sealed class ItemPreviews
         CancellationToken cancellationToken)
     {
         Item item = await FindPreviewableAsync(userId, id, cancellationToken);
-        if (_cache.TryOpen(item.OwnerId, item.Id, size) is { } content)
+        if (_cache.TryOpen(item.OwnerId, item.Id, size, await _keys.ForOwnerAsync(item.OwnerId, cancellationToken)) is { } content)
         {
             return content;
         }

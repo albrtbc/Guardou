@@ -14,14 +14,20 @@ abstract final class AppTheme {
   static const _selectionLight = Color(0xFFC2E7FF);
   static const _actionContainerDark = Color(0xFF37393B);
 
-  static ThemeData light() => _build(Brightness.light);
+  static final _withoutTransitions = PageTransitionsTheme(
+    builders: {for (final platform in TargetPlatform.values) platform: _NoPageTransitionsBuilder()},
+  );
 
-  static ThemeData dark() => _build(Brightness.dark);
+  static ThemeData light({bool reduceMotion = false}) => _build(Brightness.light, reduceMotion: reduceMotion);
 
-  static ThemeData _build(Brightness brightness) {
+  static ThemeData dark({bool reduceMotion = false}) => _build(Brightness.dark, reduceMotion: reduceMotion);
+
+  static ThemeData _build(Brightness brightness, {required bool reduceMotion}) {
     final colorScheme = _colorScheme(brightness);
     return ThemeData(
       colorScheme: colorScheme,
+      pageTransitionsTheme: reduceMotion ? _withoutTransitions : null,
+      splashFactory: reduceMotion ? NoSplash.splashFactory : null,
       fontFamily: _fontFamily,
       scaffoldBackgroundColor: colorScheme.surfaceContainerLow,
       navigationDrawerTheme: const NavigationDrawerThemeData(
@@ -66,4 +72,17 @@ abstract final class AppTheme {
       onPrimaryContainer: isDark ? neutral.onSurface : null,
     );
   }
+}
+
+class _NoPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _NoPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
 }

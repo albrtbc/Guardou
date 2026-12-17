@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guardou/api/generated/models/authentication_method.dart';
 import 'package:guardou/api/generated/models/breadcrumb.dart';
+import 'package:guardou/api/generated/models/chat_message_entry.dart';
 import 'package:guardou/api/generated/models/current_user.dart';
 import 'package:guardou/api/generated/models/item_creator.dart';
 import 'package:guardou/api/generated/models/item_details.dart';
@@ -38,6 +39,7 @@ import 'package:guardou/core/realtime/realtime_connection.dart';
 import 'package:guardou/core/realtime/realtime_event.dart';
 import 'package:guardou/features/settings/settings_section.dart';
 import 'package:guardou/features/auth/auth_service.dart';
+import 'package:guardou/features/chat/chat_service.dart';
 import 'package:guardou/features/configuration/configuration_service.dart';
 import 'package:guardou/features/files/files_service.dart';
 import 'package:guardou/features/notifications/notifications_service.dart';
@@ -57,6 +59,8 @@ class MockAuthService extends Mock implements AuthService {}
 class MockConfigurationService extends Mock implements ConfigurationService {}
 
 class MockFilesService extends Mock implements FilesService {}
+
+class MockChatService extends Mock implements ChatService {}
 
 class MockTrashService extends Mock implements TrashService {}
 
@@ -249,6 +253,14 @@ ItemDetails testFolder(
   SpaceSummary? space,
 }) => ItemDetails(entry: entry, ancestors: ancestors, items: items, content: null, shared: shared, space: space);
 
+MockChatService stubChat({List<ChatMessageEntry> messages = const []}) {
+  final service = MockChatService();
+  when(() => service.page(any(), before: any(named: 'before'))).thenAnswer((_) async => messages);
+  when(() => service.markRead(any())).thenAnswer((_) async {});
+  when(() => service.typing(any())).thenAnswer((_) async {});
+  return service;
+}
+
 MockSpacesService stubSpaces({List<SpaceEntry> spaces = const []}) {
   final service = MockSpacesService();
   when(service.list).thenAnswer((_) async => spaces);
@@ -281,12 +293,12 @@ MockBrowserFiles stubBrowser() {
 
 DioException testNotFound(String path) => testProblem(path, status: 404);
 
-DioException testProblem(String path, {required int status, List<String> codes = const []}) {
+DioException testProblem(String path, {required int status, List<String> codes = const [], String? spaceId}) {
   final options = RequestOptions(path: path);
   return DioException(
     requestOptions: options,
     response: Response<Object?>(requestOptions: options, statusCode: status),
-    error: ApiProblem(status: status, codes: codes),
+    error: ApiProblem(status: status, codes: codes, spaceId: spaceId),
   );
 }
 
@@ -301,6 +313,7 @@ List<Override> serviceOverrides({
   SettingsService? settings,
   SharesService? shares,
   SpacesService? spaces,
+  ChatService? chat,
   ProfilePictureService? pictures,
   PreferencesService? preferences,
   BrowserFiles? browser,
@@ -323,6 +336,7 @@ List<Override> serviceOverrides({
     settingsServiceProvider.overrideWithValue(settings ?? MockSettingsService()),
     sharesServiceProvider.overrideWithValue(shares ?? MockSharesService()),
     spacesServiceProvider.overrideWithValue(spaces ?? stubSpaces()),
+    chatServiceProvider.overrideWithValue(chat ?? stubChat()),
     profilePictureServiceProvider.overrideWithValue(pictures ?? MockProfilePictureService()),
     preferencesServiceProvider.overrideWithValue(preferences ?? stubPreferences()),
     browserFilesProvider.overrideWithValue(browser ?? stubBrowser()),

@@ -8,7 +8,7 @@ public sealed record TaskEntry(
     TaskState State,
     TaskPriority Priority,
     string ItemId,
-    string ItemName,
+    string? ItemName,
     string Owner,
     string? Error,
     DateTimeOffset Created,

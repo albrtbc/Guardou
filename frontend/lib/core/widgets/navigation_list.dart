@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'focus_outline.dart';
+
 class NavigationList extends StatelessWidget {
   const NavigationList({super.key, required this.children, this.inline = false});
 
@@ -53,32 +55,40 @@ class NavigationTile extends StatelessWidget {
       child: GestureDetector(
         onSecondaryTapUp: onSecondaryTapUp,
         onLongPressStart: onLongPressStart,
-        child: Material(
-          color: selected ? colors.secondaryContainer : Colors.transparent,
-          shape: const StadiumBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: SizedBox(
-              height: _height,
-              child: Padding(
-                padding: EdgeInsetsDirectional.only(start: _start + indent, end: _end),
-                child: IconTheme.merge(
-                  data: IconThemeData(color: selected ? null : foreground),
-                  child: Row(
-                    children: [
-                      selected ? selectedIcon ?? icon : icon,
-                      const SizedBox(width: _gap),
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelLarge?.copyWith(color: foreground),
-                        ),
+        child: Semantics(
+          selected: selected,
+          button: true,
+          child: KeyboardFocusOutline(
+            shape: const StadiumBorder(),
+            builder: (context, onFocusChange) => Material(
+              color: selected ? colors.secondaryContainer : Colors.transparent,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                onFocusChange: onFocusChange,
+                child: SizedBox(
+                  height: _height,
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(start: _start + indent, end: _end),
+                    child: IconTheme.merge(
+                      data: IconThemeData(color: selected ? null : foreground),
+                      child: Row(
+                        children: [
+                          selected ? selectedIcon ?? icon : icon,
+                          const SizedBox(width: _gap),
+                          Expanded(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge?.copyWith(color: foreground),
+                            ),
+                          ),
+                          ?trailing,
+                        ],
                       ),
-                      ?trailing,
-                    ],
+                    ),
                   ),
                 ),
               ),

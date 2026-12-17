@@ -1,6 +1,7 @@
 using System.Reflection;
 using Guardou.Application.Audit;
 using Guardou.Application.Authentication;
+using Guardou.Application.Chat;
 using Guardou.Application.Configuration;
 using Guardou.Application.Files;
 using Guardou.Application.Notifications;
@@ -37,6 +38,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton<ItemMoveLocks>();
         services.AddSingleton(ArchiveLimits.Default);
         services.AddSingleton(_ => ArchiveSlots.WithDefaultCapacity());
+        AddSingletonWithInternalConstructor<SpaceKeyRing>(services);
         services.AddScoped<StorageReservations>();
         services.AddScoped<QuotaWarnings>();
         services.AddScoped<NotificationCenter>();
@@ -46,6 +48,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ITaskHandler, PreviewTaskHandler>();
         services.AddScoped<ITaskHandler, IndexTaskHandler>();
         services.AddScoped<ITaskHandler, CopyTaskHandler>();
+        services.AddScoped<ITaskHandler, DeduplicationTaskHandler>();
         AddSettings(services, new ServerSettingsSchema());
         AddSettings(services, new OidcSettingsSchema());
         services.AddSingleton<IValidateOptions<SettingsOverrides>, SettingsOverridesValidation>();
@@ -68,12 +71,19 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<WritableItems>();
         services.AddScoped<AccessibleItems>();
         services.AddScoped<SpaceAccess>();
+        services.AddScoped<SpaceKeys>();
+        services.AddScoped<ContentKeys>();
+        services.AddScoped<EncryptedItemSearch>();
+        AddScopedWithInternalConstructor<SpaceEncryption>(services);
         services.AddScoped<SpaceRemover>();
         AddScopedWithInternalConstructor<SpaceService>(services);
+        services.AddScoped<ChatFolders>();
+        AddScopedWithInternalConstructor<ChatService>(services);
         services.AddScoped<ItemEntryFactory>();
         services.AddScoped<ItemPlacement>();
         services.AddScoped<ItemTree>();
         services.AddScoped<ItemRemover>();
+        services.AddScoped<BlobSettlement>();
         services.AddScoped<ShareCleanup>();
         AddScopedWithInternalConstructor<ItemBrowser>(services);
         AddScopedWithInternalConstructor<ItemOrganizer>(services);
@@ -93,6 +103,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ITaskProducer>(provider => provider.GetRequiredService<IndexTasks>());
         services.AddScoped<CopyTasks>();
         services.AddScoped<ITaskProducer>(provider => provider.GetRequiredService<CopyTasks>());
+        AddScopedWithInternalConstructor<DeduplicationTasks>(services);
+        services.AddScoped<ITaskProducer>(provider => provider.GetRequiredService<DeduplicationTasks>());
         AddScopedWithInternalConstructor<ItemPreviews>(services);
         AddScopedWithInternalConstructor<ItemSharing>(services);
         AddScopedWithInternalConstructor<SharedItems>(services);
@@ -116,8 +128,19 @@ public static class ApplicationServiceCollectionExtensions
     private static void AddScopedWithInternalConstructor<TService>(IServiceCollection services)
         where TService : class
     {
+        services.AddScoped(InternalConstructorFactory<TService>());
+    }
+
+    private static void AddSingletonWithInternalConstructor<TService>(IServiceCollection services)
+        where TService : class
+    {
+        services.AddSingleton(InternalConstructorFactory<TService>());
+    }
+
+    private static Func<IServiceProvider, TService> InternalConstructorFactory<TService>()
+    {
         ConstructorInfo constructor = typeof(TService).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
         Type[] parameterTypes = constructor.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
-        services.AddScoped(provider => (TService)constructor.Invoke(parameterTypes.Select(provider.GetRequiredService).ToArray()));
+        return provider => (TService)constructor.Invoke(parameterTypes.Select(provider.GetRequiredService).ToArray());
     }
 }

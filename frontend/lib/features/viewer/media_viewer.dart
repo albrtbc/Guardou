@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import '../../api/generated/models/item_entry.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../files/file_source.dart';
+import '../shortcuts/app_command.dart';
 import 'viewer_frame.dart';
 
 class MediaViewer extends StatelessWidget {
@@ -44,11 +44,11 @@ class MediaViewer extends StatelessWidget {
       }
     }
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => show(previous),
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () => show(next),
-        if (close != null) const SingleActivator(LogicalKeyboardKey.escape): () => context.go(close),
+    return CommandShortcuts(
+      handlers: {
+        AppCommand.previous: previous == null ? null : () => show(previous),
+        AppCommand.next: next == null ? null : () => show(next),
+        AppCommand.close: close == null ? null : () => context.go(close),
       },
       child: Focus(
         autofocus: true,

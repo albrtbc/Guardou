@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.15.0](https://github.com/GuardouApp/Guardou/compare/v0.14.0...v0.15.0) (2026-12-15)
+
+
+### Features
+
+* per-tree deduplication ([#85](https://github.com/GuardouApp/Guardou/issues/85)) ([3127761](https://github.com/GuardouApp/Guardou/commit/31277614dc5e0b5108601f7911f2aa5b4ddb6ba8))
+
+## [0.14.0](https://github.com/GuardouApp/Guardou/compare/v0.13.0...v0.14.0) (2026-12-14)
+
+
+### Features
+
+* encrypted spaces ([#83](https://github.com/GuardouApp/Guardou/issues/83)) ([9f13aa8](https://github.com/GuardouApp/Guardou/commit/9f13aa84b8a2546442e69d670d87284cba0c68a4))
+* keyboard shortcuts and accessibility ([#81](https://github.com/GuardouApp/Guardou/issues/81)) ([8c54f8b](https://github.com/GuardouApp/Guardou/commit/8c54f8b7a4b771b7ff192b0adcd72c545f83b2b1))
+* space chat ([#84](https://github.com/GuardouApp/Guardou/issues/84)) ([79cd336](https://github.com/GuardouApp/Guardou/commit/79cd3368bfe07c5f7ab23c274e90983474abcc01))
+
 ## [0.13.0](https://github.com/GuardouApp/Guardou/compare/v0.12.0...v0.13.0) (2026-12-11)
 
 

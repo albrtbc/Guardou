@@ -14,6 +14,8 @@ internal sealed partial class ItemIndexWriter(
     IMimeTypeMap mimeTypes,
     ILogger<ItemIndexWriter> logger) : IItemIndexRebuilder
 {
+    private HashSet<string> _encryptedOwners = [];
+
     private DbSet<Item> Items => app.Set<Item>();
 
     public async Task SaveAsync(CancellationToken cancellationToken)
@@ -70,6 +72,7 @@ internal sealed partial class ItemIndexWriter(
     private async Task InTransactionAsync(Func<Task> work, CancellationToken cancellationToken)
     {
         await using IDbContextTransaction transaction = await index.Database.BeginTransactionAsync(cancellationToken);
+        _encryptedOwners = await EncryptedSpaces.Ids(app).ToHashSetAsync(cancellationToken);
         await work();
         await transaction.CommitAsync(cancellationToken);
         index.ChangeTracker.Clear();
@@ -111,8 +114,7 @@ internal sealed partial class ItemIndexWriter(
         {
             if (current.GetValueOrDefault(entry.ItemId) is { Trashed: null } item && item.ParentId == entry.ParentId)
             {
-                entry.Name = item.Name;
-                entry.Type = ItemTypes.Of(item, mimeTypes);
+                (entry.Name, entry.Type) = Visible(item);
                 entry.Modified = item.Modified;
             }
             else
@@ -217,17 +219,25 @@ internal sealed partial class ItemIndexWriter(
 
     private IndexEntry ToEntry(IndexNode node, long size)
     {
+        (string name, ItemType type) = Visible(node.Item);
         return new IndexEntry
         {
             ItemId = node.Item.Id,
             OwnerId = node.Item.OwnerId,
             ParentId = node.Item.ParentId,
             Path = node.Path,
-            Name = node.Item.Name,
-            Type = ItemTypes.Of(node.Item, mimeTypes),
+            Name = name,
+            Type = type,
             Size = size,
             Modified = node.Item.Modified,
         };
+    }
+
+    private (string Name, ItemType Type) Visible(Item item)
+    {
+        return _encryptedOwners.Contains(item.OwnerId)
+            ? (string.Empty, item.IsFolder ? ItemType.Folder : ItemType.Other)
+            : (item.Name, ItemTypes.Of(item, mimeTypes));
     }
 
     private async Task AddSizeAsync(IReadOnlyList<Guid> itemIds, long delta, CancellationToken cancellationToken)

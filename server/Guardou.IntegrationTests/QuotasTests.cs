@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Guardou.Api.Models;
 using Guardou.Application.Files;
 using Guardou.Application.Quotas;
+using Guardou.Application.Spaces;
 using Guardou.Application.Uploads;
 using Guardou.Application.Users;
 
@@ -11,7 +12,7 @@ namespace Guardou.IntegrationTests;
 public sealed class QuotasTests : SignedInTests
 {
     [Fact]
-    public async Task UsageTracksUploadsCopiesTrashAndDeletes()
+    public async Task UsageCountsEachBlobOnce()
     {
         ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
         ItemEntry folder = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
@@ -21,10 +22,14 @@ public sealed class QuotasTests : SignedInTests
         (await Client.PostSelectionAsync("/api/items/trash", copy.Id)).EnsureSuccessStatusCode();
         long afterTrash = (await UsageAsync(Client)).UsedBytes;
         (await Client.PostSelectionAsync("/api/trash/delete", copy.Id)).EnsureSuccessStatusCode();
+        long afterCopyDelete = (await UsageAsync(Client)).UsedBytes;
+        (await Client.PostSelectionAsync("/api/items/trash", file.Id)).EnsureSuccessStatusCode();
+        (await Client.PostSelectionAsync("/api/trash/delete", file.Id)).EnsureSuccessStatusCode();
 
-        Assert.Equal(10, afterCopy);
-        Assert.Equal(10, afterTrash);
-        Assert.Equal(5, (await UsageAsync(Client)).UsedBytes);
+        Assert.Equal(5, afterCopy);
+        Assert.Equal(5, afterTrash);
+        Assert.Equal(5, afterCopyDelete);
+        Assert.Equal(0, (await UsageAsync(Client)).UsedBytes);
     }
 
     [Fact]
@@ -73,10 +78,10 @@ public sealed class QuotasTests : SignedInTests
         await SetBobQuotaAsync(8);
         HttpClient bob = await SignInAsBobAsync();
         ItemEntry file = await bob.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
-        ItemEntry folder = await bob.CreateFolderEntryAsync(ItemsApi.Root, "docs");
+        SpaceEntry space = await bob.CreateSpaceEntryAsync("Team");
         IReadOnlyList<string> blobs = BlobFiles();
 
-        HttpResponseMessage response = await bob.TransferAsync("copy", file.Id, folder.Id);
+        HttpResponseMessage response = await bob.TransferAsync("copy", file.Id, space.Root.Id);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
         Assert.Equal(blobs, BlobFiles());

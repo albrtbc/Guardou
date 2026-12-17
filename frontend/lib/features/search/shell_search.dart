@@ -9,6 +9,7 @@ import '../../app/router/routes.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'search_controller.dart';
 import 'search_panel.dart';
+import 'search_requests.dart';
 
 class ShellSearch extends ConsumerStatefulWidget {
   const ShellSearch({super.key, required this.fullScreen, this.folderId});
@@ -32,6 +33,7 @@ class _ShellSearchState extends ConsumerState<ShellSearch> {
     super.initState();
     _controller.text = ref.read(itemSearchControllerProvider).text;
     _controller.addListener(() => _search.setText(_controller.text));
+    ref.listenManual(searchRequestsProvider, (_, _) => _openView());
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncFolder());
   }
 
@@ -52,6 +54,12 @@ class _ShellSearchState extends ConsumerState<ShellSearch> {
   void _syncFolder() {
     if (mounted) {
       _search.setFolder(widget.folderId);
+    }
+  }
+
+  void _openView() {
+    if (!_controller.isOpen) {
+      _controller.openView();
     }
   }
 

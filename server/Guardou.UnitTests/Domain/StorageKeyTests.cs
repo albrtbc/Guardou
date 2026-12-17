@@ -17,7 +17,8 @@ public sealed class StorageKeyTests
     [InlineData("README")]
     [InlineData("weird.e x t")]
     [InlineData("long.abcdefghijklmnopq")]
-    public void OmitsUnsafeExtensions(string name)
+    [InlineData(null)]
+    public void OmitsUnsafeAndHiddenExtensions(string? name)
     {
         Assert.EndsWith("/0f8fad5bd9cb469fa16570867728950e", StorageKey.For("owner", Id, name, Date));
     }

@@ -1,5 +1,7 @@
 using Guardou.Application.Previews;
+using Guardou.Domain.Files;
 using Guardou.Domain.Previews;
+using Guardou.Infrastructure.Encryption;
 using Guardou.Infrastructure.Files;
 using Guardou.Infrastructure.Storage;
 
@@ -15,11 +17,12 @@ internal sealed class FilePreviewCache(StoragePaths paths) : IPreviewCache
         return PreviewSizes.All.All(size => File.Exists(PathOf(ownerId, itemId, size)));
     }
 
-    public Stream? TryOpen(string ownerId, Guid itemId, PreviewSize size)
+    public Stream? TryOpen(string ownerId, Guid itemId, PreviewSize size, ContentKey? encryption)
     {
         try
         {
-            return new FileStream(PathOf(ownerId, itemId, size), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            FileStream content = new(PathOf(ownerId, itemId, size), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            return encryption is { } key ? ContentCipher.OpenRead(content, key) : content;
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -27,14 +30,21 @@ internal sealed class FilePreviewCache(StoragePaths paths) : IPreviewCache
         }
     }
 
-    public async Task WriteAsync(string ownerId, Guid itemId, PreviewSize size, byte[] content, CancellationToken cancellationToken)
+    public async Task WriteAsync(
+        string ownerId,
+        Guid itemId,
+        PreviewSize size,
+        byte[] content,
+        ContentKey? encryption,
+        CancellationToken cancellationToken)
     {
         string path = PathOf(ownerId, itemId, size);
         string partial = path + PartialSuffix;
         Directory.CreateDirectory(OwnerDirectory(ownerId));
         try
         {
-            await File.WriteAllBytesAsync(partial, content, cancellationToken);
+            byte[] stored = encryption is { } key ? await ContentCipher.EncryptAsync(content, key, cancellationToken) : content;
+            await File.WriteAllBytesAsync(partial, stored, cancellationToken);
             File.Move(partial, path, overwrite: true);
         }
         catch

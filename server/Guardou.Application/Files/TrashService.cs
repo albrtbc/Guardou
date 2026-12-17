@@ -112,7 +112,7 @@ public sealed class TrashService
 
     private async Task<string> TreeAsync(string userId, string? spaceId, CancellationToken cancellationToken)
     {
-        return spaceId is null ? userId : (await _spaces.FindMemberSpaceAsync(userId, spaceId, cancellationToken)).Id;
+        return spaceId is null ? userId : (await _spaces.FindOpenSpaceAsync(userId, spaceId, cancellationToken)).Id;
     }
 
     public async Task PurgeExpiredAsync(CancellationToken cancellationToken)

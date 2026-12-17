@@ -13,6 +13,17 @@ import 'file_presentation.dart';
 
 String crumbRoute(Breadcrumb crumb) => crumb.name.isEmpty ? Routes.files : Routes.folder(crumb.id);
 
+String _routeIn(SpaceSummary? space, Breadcrumb crumb, String Function(Breadcrumb crumb) routeOf) =>
+    space == null ? routeOf(crumb) : Routes.folder(crumb.id);
+
+String? parentRouteOf(ItemDetails folder, {String Function(Breadcrumb crumb) routeOf = crumbRoute}) =>
+    switch (folder.ancestors.lastOrNull) {
+      final crumb? => _routeIn(folder.space, crumb, routeOf),
+      null when folder.shared => Routes.shared,
+      null when folder.space != null => Routes.spaces,
+      null => null,
+    };
+
 class FolderBreadcrumbs extends StatelessWidget {
   const FolderBreadcrumbs({
     super.key,
@@ -38,7 +49,7 @@ class FolderBreadcrumbs extends StatelessWidget {
         : const <Breadcrumb>[];
     final visible = ancestors.take(ancestors.length - collapsed.length);
     final space = folder.space;
-    String route(Breadcrumb crumb) => space == null ? routeOf(crumb) : Routes.folder(crumb.id);
+    String route(Breadcrumb crumb) => _routeIn(space, crumb, routeOf);
 
     return Align(
       alignment: AlignmentDirectional.centerStart,

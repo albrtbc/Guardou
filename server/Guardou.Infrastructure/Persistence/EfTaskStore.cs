@@ -1,6 +1,8 @@
 using Guardou.Application.Tasks;
 using Guardou.Domain.Files;
+using Guardou.Domain.Spaces;
 using Guardou.Domain.Tasks;
+using Guardou.Infrastructure.Encryption;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -168,7 +170,7 @@ internal sealed class EfTaskStore(AppDbContext context) : ITaskStore
             task.State,
             task.Priority,
             ItemId.Format(task.ItemId),
-            row.ItemName,
+            NameCipher.IsEncrypted(row.ItemName) ? null : row.ItemName,
             row.Owner ?? string.Empty,
             task.Error,
             task.Created,
@@ -177,9 +179,12 @@ internal sealed class EfTaskStore(AppDbContext context) : ITaskStore
 
     private IQueryable<TaskRow> Rows()
     {
+        IQueryable<Space> spaces = context.Set<Space>().IgnoreAutoIncludes();
         return from task in Tasks.AsNoTracking()
                join item in context.Set<Item>() on task.ItemId equals item.Id
-               join user in context.Users on item.OwnerId equals user.Id
+               join space in spaces on item.OwnerId equals space.Id into ownerSpaces
+               from space in ownerSpaces.DefaultIfEmpty()
+               join user in context.Users on space == null ? item.OwnerId : space.OwnerId equals user.Id
                select new TaskRow { Task = task, ItemName = item.Name, Owner = user.UserName };
     }
 

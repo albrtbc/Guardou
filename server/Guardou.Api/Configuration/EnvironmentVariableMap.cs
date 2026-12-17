@@ -1,5 +1,6 @@
 using Guardou.Application.Authentication;
 using Guardou.Application.Settings;
+using Guardou.Application.Spaces;
 
 namespace Guardou.Api.Configuration;
 
@@ -24,6 +25,7 @@ internal static class EnvironmentVariableMap
         [AuthenticationVariables.RateLimit] = Limit(nameof(AuthenticationLimits.RateLimit)),
         [AuthenticationVariables.LockoutMaxAttempts] = Limit(nameof(AuthenticationLimits.LockoutMaxAttempts)),
         [AuthenticationVariables.LockoutMinutes] = Limit(nameof(AuthenticationLimits.LockoutMinutes)),
+        [EncryptedSpaceVariables.IdleMinutes] = $"{EncryptedSpaceLimits.Section}:{nameof(EncryptedSpaceLimits.IdleMinutes)}",
     };
 
     private static string Limit(string property)

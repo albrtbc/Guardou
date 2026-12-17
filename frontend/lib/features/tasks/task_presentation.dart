@@ -19,6 +19,7 @@ String queueTitle(TaskKind kind, AppLocalizations l10n) => switch (kind) {
   TaskKind.preview => l10n.queuePreviewTitle,
   TaskKind.searchIndex => l10n.queueIndexTitle,
   TaskKind.copy => l10n.queueCopyTitle,
+  TaskKind.deduplication => l10n.queueDeduplicationTitle,
   TaskKind.$unknown => l10n.valueMissing,
 };
 
@@ -26,6 +27,7 @@ String queueDescription(TaskKind kind, AppLocalizations l10n) => switch (kind) {
   TaskKind.preview => l10n.queuePreviewDescription,
   TaskKind.searchIndex => l10n.queueIndexDescription,
   TaskKind.copy => l10n.queueCopyDescription,
+  TaskKind.deduplication => l10n.queueDeduplicationDescription,
   TaskKind.$unknown => '',
 };
 
@@ -33,6 +35,7 @@ IconData queueIcon(TaskKind kind) => switch (kind) {
   TaskKind.preview => FluentIcons.image_multiple_24_regular,
   TaskKind.searchIndex => FluentIcons.document_search_24_regular,
   TaskKind.copy => FluentIcons.copy_24_regular,
+  TaskKind.deduplication => FluentIcons.copy_select_24_regular,
   TaskKind.$unknown => FluentIcons.task_list_ltr_24_regular,
 };
 

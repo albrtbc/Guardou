@@ -22,7 +22,7 @@ public sealed class PendingCopyGuardsTests : SignedInTests
     [Fact]
     public async Task AnswersCopyPendingOnlyThroughAValidLink()
     {
-        ItemEntry image = await ItemsApi.ReadEntryAsync(await Client.UploadBytesAsync(ItemsApi.Root, "wide.png", PreviewsApi.Png(80, 40)));
+        ItemEntry image = await ItemsApi.ReadEntryAsync(await Client.UploadBytesAsync((await Client.CreateSpaceEntryAsync("Team")).Root.Id, "wide.png", PreviewsApi.Png(80, 40)));
         ItemEntry docs = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
         ItemEntry copy = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", image.Id, docs.Id));
         string token = TokenOf(await ShareAsync(docs.Id));
@@ -68,7 +68,7 @@ public sealed class PendingCopyGuardsTests : SignedInTests
     [Fact]
     public async Task RefusesAnArchiveOverTheCapsBeforeAPendingCopy()
     {
-        ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
+        ItemEntry file = await Client.UploadEntryAsync((await Client.CreateSpaceEntryAsync("Team")).Root.Id, "a.txt", "hello");
         ItemEntry over = await Client.CreateFolderEntryAsync(ItemsApi.Root, "over");
         await Client.TransferAsync("copy", file.Id, over.Id);
         await Client.UploadEntryAsync(over.Id, "b.txt", "b");

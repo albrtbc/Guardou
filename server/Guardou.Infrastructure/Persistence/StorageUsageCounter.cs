@@ -9,7 +9,7 @@ internal sealed class StorageUsageCounter(AppDbContext context)
 {
     public async Task<IReadOnlyDictionary<string, long>> PendingChangesAsync(CancellationToken cancellationToken)
     {
-        List<(string OwnerId, long Bytes)> changes = context.ChangeTracker.Entries<Item>()
+        List<(string OwnerId, long Bytes)> changes = context.ChangeTracker.Entries<Blob>()
             .Select(entry => (entry.Entity.OwnerId, Bytes: BytesOf(entry)))
             .Where(change => change.Bytes != 0)
             .ToList();
@@ -39,7 +39,7 @@ internal sealed class StorageUsageCounter(AppDbContext context)
         }
     }
 
-    private static long BytesOf(EntityEntry<Item> entry)
+    private static long BytesOf(EntityEntry<Blob> entry)
     {
         return entry.State switch
         {

@@ -1,11 +1,13 @@
 using Guardou.Application.Files;
+using Guardou.Application.Spaces;
 using Guardou.Application.Tasks;
+using Guardou.Domain.Files;
 using Guardou.Domain.Previews;
 using Guardou.Domain.Tasks;
 
 namespace Guardou.Application.Previews;
 
-internal sealed class PreviewTaskHandler(IItemStore items, IPreviewRenderer renderer, IPreviewCache cache) : ITaskHandler
+internal sealed class PreviewTaskHandler(IItemStore items, IPreviewRenderer renderer, IPreviewCache cache, ContentKeys keys) : ITaskHandler
 {
     public TaskKind Kind => TaskKind.Preview;
 
@@ -18,10 +20,22 @@ internal sealed class PreviewTaskHandler(IItemStore items, IPreviewRenderer rend
             return;
         }
 
-        IReadOnlyDictionary<PreviewSize, byte[]> previews = await renderer.RenderAsync(key, item.Name, cancellationToken);
+        try
+        {
+            await RenderAsync(item, key, cancellationToken);
+        }
+        catch (SpaceLockedException)
+        {
+        }
+    }
+
+    private async Task RenderAsync(Item item, string key, CancellationToken cancellationToken)
+    {
+        StoredBlob blob = await keys.BlobAsync(key, cancellationToken);
+        IReadOnlyDictionary<PreviewSize, byte[]> previews = await renderer.RenderAsync(blob, item.Name, cancellationToken);
         foreach ((PreviewSize size, byte[] preview) in previews)
         {
-            await cache.WriteAsync(item.OwnerId, item.Id, size, preview, cancellationToken);
+            await cache.WriteAsync(item.OwnerId, item.Id, size, preview, blob.Encryption, cancellationToken);
         }
     }
 }

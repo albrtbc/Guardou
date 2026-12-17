@@ -43,8 +43,8 @@ class UploadQueueController extends Notifier<UploadQueueState> {
     return const UploadQueueState();
   }
 
-  void enqueue(String folderId, List<LocalFile> files) {
-    final remembered = ref.read(preferencesControllerProvider).value?.uploadConflictPolicy.policy;
+  List<int> enqueue(String folderId, List<LocalFile> files, {ConflictPolicy? conflict}) {
+    final remembered = conflict ?? ref.read(preferencesControllerProvider).value?.uploadConflictPolicy.policy;
     final batch = ConflictSession(_askConflict, remembered: remembered);
     final jobs = [for (final file in files) _UploadJob(_nextId++, file, folderId, batch)];
     _jobs.addAll({for (final job in jobs) job.id: job});
@@ -53,6 +53,7 @@ class UploadQueueController extends Notifier<UploadQueueState> {
       for (final job in jobs) UploadItem(id: job.id, name: job.file.name, size: job.file.size),
     ]);
     _pump();
+    return [for (final job in jobs) job.id];
   }
 
   void pause(int id) {

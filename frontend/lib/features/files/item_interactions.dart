@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import '../../api/generated/models/item_entry.dart';
+import '../../core/widgets/focus_outline.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'file_source.dart';
 import 'item_drag.dart';
@@ -25,6 +26,8 @@ class ItemInteractions {
     required this.decorate,
     required this.source,
     this.dragging,
+    this.focusedId,
+    this.cutIds = const {},
   });
 
   final Selection selection;
@@ -38,8 +41,14 @@ class ItemInteractions {
   final Widget Function(ItemEntry entry, Widget child) decorate;
   final FileSource source;
   final ItemDragging? dragging;
+  final String? focusedId;
+  final Set<String> cutIds;
 
   bool isSelected(ItemEntry entry) => selection.contains(entry.id);
+
+  bool isFocused(ItemEntry entry) => focusedId == entry.id;
+
+  bool isCut(ItemEntry entry) => cutIds.contains(entry.id);
 }
 
 class SelectableItem extends StatefulWidget {
@@ -48,7 +57,7 @@ class SelectableItem extends StatefulWidget {
     required this.entry,
     required this.interactions,
     required this.child,
-    this.shape,
+    this.shape = const RoundedRectangleBorder(),
     this.color = Colors.transparent,
     this.dragFeedbackWidth = ItemDraggable.defaultFeedbackWidth,
   });
@@ -56,7 +65,7 @@ class SelectableItem extends StatefulWidget {
   final ItemEntry entry;
   final ItemInteractions interactions;
   final Widget child;
-  final ShapeBorder? shape;
+  final OutlinedBorder shape;
   final Color color;
   final double dragFeedbackWidth;
 
@@ -65,6 +74,8 @@ class SelectableItem extends StatefulWidget {
 }
 
 class _SelectableItemState extends State<SelectableItem> {
+  static const _cutOpacity = 0.5;
+
   DateTime? _lastTap;
 
   ItemInteractions get _interactions => widget.interactions;
@@ -113,14 +124,27 @@ class _SelectableItemState extends State<SelectableItem> {
         _draggable(
           GestureDetector(
             onSecondaryTapUp: (details) => _interactions.onContextMenu(widget.entry, details.globalPosition),
-            child: Material(
-              color: selected ? colorScheme.secondaryContainer : widget.color,
-              shape: widget.shape,
-              clipBehavior: widget.shape == null ? Clip.none : Clip.antiAlias,
-              child: InkWell(
-                onTap: _tap,
-                onLongPress: () => _interactions.onLongPress(widget.entry),
-                child: widget.child,
+            child: Semantics(
+              container: true,
+              selected: selected,
+              button: true,
+              child: Opacity(
+                opacity: _interactions.isCut(widget.entry) ? _cutOpacity : 1,
+                child: FocusOutline(
+                  visible: _interactions.isFocused(widget.entry),
+                  shape: widget.shape,
+                  child: Material(
+                    color: selected ? colorScheme.secondaryContainer : widget.color,
+                    shape: widget.shape,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      canRequestFocus: false,
+                      onTap: _tap,
+                      onLongPress: () => _interactions.onLongPress(widget.entry),
+                      child: widget.child,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -186,12 +210,14 @@ class ItemMoreButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Builder(
-      builder: (anchor) => IconButton(
-        tooltip: AppLocalizations.of(context).moreActions,
-        visualDensity: VisualDensity.compact,
-        onPressed: () => interactions.onMore(entry, anchor),
-        icon: const Icon(FluentIcons.more_vertical_24_regular, size: 18),
+    return ExcludeFocus(
+      child: Builder(
+        builder: (anchor) => IconButton(
+          tooltip: AppLocalizations.of(context).moreActions,
+          visualDensity: VisualDensity.compact,
+          onPressed: () => interactions.onMore(entry, anchor),
+          icon: const Icon(FluentIcons.more_vertical_24_regular, size: 18),
+        ),
       ),
     );
   }

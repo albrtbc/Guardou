@@ -20,6 +20,7 @@ class SpaceNavigationTile extends StatefulWidget {
   });
 
   static const _buttonSize = 32.0;
+  static const _lockSize = 16.0;
 
   final SpaceEntry space;
   final bool selected;
@@ -38,6 +39,7 @@ class _SpaceNavigationTileState extends State<SpaceNavigationTile> {
   @override
   Widget build(BuildContext context) {
     final space = widget.space;
+    final l10n = AppLocalizations.of(context);
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -49,23 +51,44 @@ class _SpaceNavigationTileState extends State<SpaceNavigationTile> {
         onTap: widget.onTap,
         onSecondaryTapUp: (details) => _showActions(details.globalPosition),
         onLongPressStart: (details) => _showActions(details.globalPosition),
-        trailing: SizedBox.square(
-          dimension: SpaceNavigationTile._buttonSize,
-          child: Visibility(
-            visible: _hovered || widget.selected,
-            maintainSize: true,
-            maintainAnimation: true,
-            maintainState: true,
-            child: Builder(
-              builder: (anchor) => IconButton(
-                tooltip: AppLocalizations.of(context).moreActions,
-                padding: EdgeInsets.zero,
-                iconSize: 18,
-                onPressed: () => _showActions(anchorPosition(anchor)),
-                icon: const Icon(FluentIcons.more_vertical_24_regular),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (space.unreadMessages > 0)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 4),
+                child: Tooltip(
+                  message: l10n.chatUnread(space.unreadMessages),
+                  child: Badge.count(count: space.unreadMessages),
+                ),
+              ),
+            if (space.encrypted)
+              Tooltip(
+                message: space.locked ? l10n.spaceLocked : l10n.encryptedSpace,
+                child: Icon(
+                  space.locked ? FluentIcons.lock_closed_16_regular : FluentIcons.lock_open_16_regular,
+                  size: SpaceNavigationTile._lockSize,
+                ),
+              ),
+            SizedBox.square(
+              dimension: SpaceNavigationTile._buttonSize,
+              child: Visibility(
+                visible: _hovered || widget.selected,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: Builder(
+                  builder: (anchor) => IconButton(
+                    tooltip: l10n.moreActions,
+                    padding: EdgeInsets.zero,
+                    iconSize: 18,
+                    onPressed: () => _showActions(anchorPosition(anchor)),
+                    icon: const Icon(FluentIcons.more_vertical_24_regular),
+                  ),
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

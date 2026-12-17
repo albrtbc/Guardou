@@ -1,12 +1,14 @@
+using Guardou.Domain.Files;
+
 namespace Guardou.Application.Files;
 
 public interface IBlobStore
 {
-    Task<long> WriteAsync(string key, Stream content, DateTimeOffset modified, CancellationToken cancellationToken);
+    Task<long> WriteAsync(string key, Stream content, DateTimeOffset modified, ContentKey? encryption, CancellationToken cancellationToken);
 
-    Task CopyAsync(string sourceKey, string targetKey, CancellationToken cancellationToken);
+    Task CopyAsync(StoredBlob source, StoredBlob target, CancellationToken cancellationToken);
 
-    Stream OpenRead(string key);
+    Stream OpenRead(StoredBlob blob);
 
     bool Exists(string key);
 

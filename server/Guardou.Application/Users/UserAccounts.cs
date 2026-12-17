@@ -10,7 +10,7 @@ namespace Guardou.Application.Users;
 public sealed class UserAccounts
 {
     private readonly IUserAccountStore _store;
-    private readonly IItemStore _items;
+    private readonly IBlobCatalog _catalog;
     private readonly IBlobStore _blobs;
     private readonly IPreviewCache _previews;
     private readonly IProfilePictureStore _pictures;
@@ -21,7 +21,7 @@ public sealed class UserAccounts
 
     internal UserAccounts(
         IUserAccountStore store,
-        IItemStore items,
+        IBlobCatalog catalog,
         IBlobStore blobs,
         IPreviewCache previews,
         IProfilePictureStore pictures,
@@ -31,7 +31,7 @@ public sealed class UserAccounts
         SpaceRemover spaceRemover)
     {
         _store = store;
-        _items = items;
+        _catalog = catalog;
         _blobs = blobs;
         _previews = previews;
         _pictures = pictures;
@@ -113,7 +113,7 @@ public sealed class UserAccounts
             await _spaceRemover.RemoveAsync(space, cancellationToken);
         }
 
-        IReadOnlyList<string> keys = await _items.StorageKeysAsync(account.Id, cancellationToken);
+        IReadOnlyList<string> keys = await _catalog.KeysAsync(account.Id, cancellationToken);
         await _store.DeleteAsync(account.Id);
         foreach (string key in keys)
         {

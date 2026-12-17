@@ -8,9 +8,14 @@ import 'realtime_event.dart';
 
 class SignalRRealtimeConnection implements RealtimeConnection {
   SignalRRealtimeConnection(String url)
-    : _hub = HubConnectionBuilder().withUrl(url).withAutomaticReconnect(reconnectPolicy: const _EndlessRetry()).build() {
+    : _hub = HubConnectionBuilder()
+          .withUrl(url)
+          .withAutomaticReconnect(reconnectPolicy: const _EndlessRetry())
+          .build() {
     _on('ItemsChanged', ItemsChanged.fromJson);
     _on('NotificationReceived', NotificationReceived.fromJson);
+    _on('ChatChanged', ChatChanged.fromJson);
+    _on('ChatTyping', ChatTyping.fromJson);
     _hub.on('SharesChanged', (_) => _events.add(const SharesChanged()));
     _hub.on('SpacesChanged', (_) => _events.add(const SpacesChanged()));
     _hub.onreconnecting(({error}) => _statuses.add(RealtimeStatus.reconnecting));

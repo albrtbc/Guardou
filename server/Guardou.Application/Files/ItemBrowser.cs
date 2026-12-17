@@ -14,6 +14,7 @@ public sealed class ItemBrowser
     private readonly IStorageQuotaStore _quotas;
     private readonly StorageReservations _reservations;
     private readonly ISpaceStore _spaces;
+    private readonly ContentKeys _keys;
 
     internal ItemBrowser(
         IItemStore store,
@@ -22,7 +23,8 @@ public sealed class ItemBrowser
         ItemEntryFactory entries,
         IStorageQuotaStore quotas,
         StorageReservations reservations,
-        ISpaceStore spaces)
+        ISpaceStore spaces,
+        ContentKeys keys)
     {
         _store = store;
         _blobs = blobs;
@@ -31,6 +33,7 @@ public sealed class ItemBrowser
         _quotas = quotas;
         _reservations = reservations;
         _spaces = spaces;
+        _keys = keys;
     }
 
     public async Task<ItemDetails> GetAsync(string userId, ItemDetailsRequest request, CancellationToken cancellationToken)
@@ -46,7 +49,7 @@ public sealed class ItemBrowser
         CancellationToken cancellationToken)
     {
         ItemAccess folder = await _items.FindActiveFolderAsync(userId, id, cancellationToken);
-        IReadOnlyList<Item> children = await _store.ChildrenAsync(folder.Item.Id, cancellationToken);
+        IReadOnlyList<Item> children = await VisibleChildrenAsync(folder.Item, cancellationToken);
         return await _entries.CreateAsync(children.Where(child => Matches(child, only)), folder, cancellationToken);
     }
 
@@ -58,13 +61,20 @@ public sealed class ItemBrowser
         SpaceSummary? space = shared ? null : await SpaceOfAsync(item, cancellationToken);
         if (item.IsFolder)
         {
-            IReadOnlyList<Item> children = await _store.ChildrenAsync(item.Id, cancellationToken);
+            IReadOnlyList<Item> children = await VisibleChildrenAsync(item, cancellationToken);
             IReadOnlyList<ItemEntry> entries = await _entries.CreateAsync(children, access, cancellationToken);
             return new ItemDetails(entry, access.Breadcrumbs, entries, Content: null, shared, space);
         }
 
         string? text = content ? await ReadTextAsync(item, cancellationToken) : null;
         return new ItemDetails(entry, access.Breadcrumbs, Items: null, text, shared, space);
+    }
+
+    private async Task<IReadOnlyList<Item>> VisibleChildrenAsync(Item folder, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Item> children = await _store.ChildrenAsync(folder.Id, cancellationToken);
+        Guid? chatFolderId = folder.IsRoot ? (await _spaces.FindAsync(folder.OwnerId, cancellationToken))?.ChatFolderId : null;
+        return children.Where(child => child.Id != chatFolderId).ToList();
     }
 
     private async Task<SpaceSummary?> SpaceOfAsync(Item item, CancellationToken cancellationToken)
@@ -99,7 +109,7 @@ public sealed class ItemBrowser
             return null;
         }
 
-        await using Stream stream = _blobs.OpenRead(key);
+        await using Stream stream = _blobs.OpenRead(await _keys.BlobAsync(key, cancellationToken));
         return await TextContentReader.ReadAsync(stream, cancellationToken);
     }
 }

@@ -372,6 +372,8 @@
   "queueIndexDescription": "Recalculates the search index and folder size.",
   "queueCopyTitle": "Copy files",
   "queueCopyDescription": "Writes the contents of copied files.",
+  "queueDeduplicationTitle": "Deduplicate files",
+  "queueDeduplicationDescription": "Finds equal files in each tree and keeps one copy of the content.",
   "queueAll": "All",
   "queueAllTitle": "Process all files again?",
   "queueAllMessage": "The results of this queue are deleted and made again for all files. This can take a long time.",
@@ -856,5 +858,140 @@
         "type": "int"
       }
     }
-  }
+  },
+  "shortcutsTitle": "Keyboard shortcuts",
+  "shortcutsGeneral": "General",
+  "shortcutsNavigation": "Navigation",
+  "shortcutsItems": "Items",
+  "shortcutsViewer": "Viewer",
+  "shortcutsOr": "or",
+  "shortcutMoveFocus": "Go to the next item",
+  "shortcutExtendSelection": "Extend the selection",
+  "shortcutFirstLast": "Go to the first or the last item",
+  "shortcutParent": "Go to the parent folder",
+  "shortcutSelectAll": "Select all",
+  "shortcutCopy": "Copy",
+  "shortcutCut": "Cut",
+  "shortcutPaste": "Paste",
+  "shortcutToggleLayout": "Switch between list and grid",
+  "shortcutSettings": "Open the settings",
+  "keyControl": "Ctrl",
+  "keyShift": "Shift",
+  "keyAlt": "Alt",
+  "keyMeta": "Cmd",
+  "keyEnter": "Enter",
+  "keyDelete": "Delete",
+  "keyBackspace": "Backspace",
+  "keyHome": "Home",
+  "keyEnd": "End",
+  "keyEscape": "Esc",
+  "keyContextMenu": "Menu",
+  "itemsCopiedToClipboard": "{count, plural, =1{1 item copied. Paste it into a folder.} other{{count} items copied. Paste them into a folder.}}",
+  "@itemsCopiedToClipboard": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "itemsCutToClipboard": "{count, plural, =1{1 item cut. Paste it into a folder.} other{{count} items cut. Paste them into a folder.}}",
+  "@itemsCutToClipboard": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "encryptSpace": "Encrypt the files",
+  "encryptedItem": "Encrypted item",
+  "encryptSpaceHint": "The server encrypts the files, their names and the previews with a passphrase. Each member must type the passphrase to open the space.",
+  "passphrase": "Passphrase",
+  "confirmPassphrase": "Confirm the passphrase",
+  "newPassphrase": "New passphrase",
+  "passphraseTooShort": "Type 8 to 1024 characters.",
+  "passphraseMismatch": "The passphrases are not the same.",
+  "passphraseLossWarning": "If you lose the passphrase, you cannot open the files again.",
+  "wrongPassphrase": "The passphrase is not correct.",
+  "unlockSpace": "Unlock",
+  "unlockSpaceTitle": "Unlock {name}",
+  "@unlockSpaceTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "lockSpace": "Lock",
+  "spaceLocked": "Space locked",
+  "spaceLockedTitle": "This space is locked",
+  "spaceLockedMessage": "Type the passphrase to open the files.",
+  "changePassphrase": "Change passphrase",
+  "passphraseChanged": "Passphrase changed",
+  "encryptedSpace": "Encrypted",
+  "chat": "Chat",
+  "chatEmptyTitle": "No messages yet",
+  "chatEmptyMessage": "Send a message or a file to the members of this space.",
+  "chatMessageHint": "Message",
+  "chatSend": "Send",
+  "chatAttach": "Attach files",
+  "chatUploadFiles": "Upload files",
+  "chatAddFromSpace": "Add from this space",
+  "chatPickFilesTitle": "Select files",
+  "chatAttachSelected": "Attach ({count})",
+  "@chatAttachSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatRemoveAttachment": "Remove {name}",
+  "@chatRemoveAttachment": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDeleteMessage": "Delete message",
+  "chatDeleteTitle": "Delete this message?",
+  "chatDeleteBody": "The message and the files uploaded with it are deleted for all members. You cannot undo this.",
+  "chatTypingOne": "{name} is typing…",
+  "@chatTypingOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTypingMany": "{count} people are typing…",
+  "@chatTypingMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatUnread": "{count, plural, =1{1 unread message} other{{count} unread messages}}",
+  "@chatUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatLoadError": "The messages did not load.",
+  "chatSendError": "The message was not sent.",
+  "chatUploadFailed": "{name} did not upload.",
+  "@chatUploadFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDeletedUser": "Deleted user",
+  "chatLoadOlder": "Load older messages",
+  "chatToday": "Today",
+  "chatYesterday": "Yesterday"
 }

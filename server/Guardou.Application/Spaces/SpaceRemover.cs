@@ -12,6 +12,7 @@ internal sealed class SpaceRemover(
     IItemStore items,
     ItemRemover remover,
     IPreviewCache previews,
+    SpaceKeyRing keys,
     IRealtimeEvents events,
     UploadCleanup uploads,
     AuditLog audit)
@@ -28,6 +29,7 @@ internal sealed class SpaceRemover(
         previews.DeleteOwner(space.Id);
         spaces.Remove(space);
         await spaces.SaveAsync(cancellationToken);
+        keys.Forget(space.Id);
         audit.SpaceDeleted(space.Id, space.OwnerId);
         await SpaceEvents.ChangedAsync(events, userIds, cancellationToken);
     }

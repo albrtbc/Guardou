@@ -11,4 +11,8 @@ public interface IEventsClient
     Task SpacesChanged();
 
     Task NotificationReceived(NotificationEntry notification);
+
+    Task ChatChanged(ChatChangedEvent change);
+
+    Task ChatTyping(ChatTypingEvent typing);
 }

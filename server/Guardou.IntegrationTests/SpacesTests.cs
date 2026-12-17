@@ -32,10 +32,10 @@ public sealed class SpacesTests : SignedInTests
         Assert.Empty(space.Members);
         Assert.True(space.CanManage);
         Assert.Equal([space.Id], (await Client.ListSpacesAsync()).Select(entry => entry.Id));
-        Assert.Equal(new SpaceSummary(space.Id, "Family", "folder", "blue"), root.Space);
+        Assert.Equal(new SpaceSummary(space.Id, "Family", "folder", "blue", Encrypted: false), root.Space);
         Assert.Null((await Client.GetItemAsync(ItemsApi.Root)).Space);
         Assert.Equal("Family", space.Root.Name);
-        Assert.Equal(new SpaceSummary(space.Id, "Family", "folder", "blue"), space.Root.Space);
+        Assert.Equal(new SpaceSummary(space.Id, "Family", "folder", "blue", Encrypted: false), space.Root.Space);
         Assert.Equal("Family", root.Entry.Name);
         Assert.Null((await Client.GetItemAsync(ItemsApi.Root)).Entry.Space);
     }

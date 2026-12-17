@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
@@ -7,6 +8,8 @@ import '../../app/router/routes.dart';
 import '../../app/theme/app_tokens.dart';
 import '../../core/api/api_problem.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../spaces/space_passphrase_dialogs.dart';
+import '../spaces/spaces_controller.dart';
 
 class FolderMessage extends StatelessWidget {
   const FolderMessage({super.key, required this.icon, required this.title, required this.message, this.action});
@@ -54,7 +57,7 @@ class EmptyFolderView extends StatelessWidget {
   }
 }
 
-class FolderErrorView extends StatelessWidget {
+class FolderErrorView extends ConsumerWidget {
   const FolderErrorView({super.key, required this.isRoot, required this.error, required this.onRetry});
 
   final bool isRoot;
@@ -66,9 +69,34 @@ class FolderErrorView extends StatelessWidget {
     _ => false,
   };
 
+  String? get _lockedSpaceId => switch (error) {
+    DioException(error: ApiProblem(isSpaceLocked: true, :final spaceId)) => spaceId,
+    _ => null,
+  };
+
+  Future<void> _unlock(BuildContext context, WidgetRef ref, String spaceId) async {
+    final name = ref.read(spaceProvider(spaceId))?.name ?? AppLocalizations.of(context).spaceLocked;
+    if (await showUnlockSpaceDialog(context, spaceId: spaceId, name: name)) {
+      ref.invalidate(spacesProvider);
+      onRetry();
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    if (_lockedSpaceId case final spaceId?) {
+      return FolderMessage(
+        icon: FluentIcons.lock_closed_24_regular,
+        title: l10n.spaceLockedTitle,
+        message: l10n.spaceLockedMessage,
+        action: FilledButton.icon(
+          onPressed: () => _unlock(context, ref, spaceId),
+          icon: const Icon(FluentIcons.lock_open_24_regular),
+          label: Text(l10n.unlockSpace),
+        ),
+      );
+    }
     if (_isNotFound) {
       return FolderMessage(
         icon: FluentIcons.folder_prohibited_24_regular,

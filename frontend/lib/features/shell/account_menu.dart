@@ -11,6 +11,7 @@ import '../../core/widgets/user_avatar.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../auth/session_controller.dart';
 import '../profile/profile_picture_editor.dart';
+import '../shortcuts/shortcuts_dialog.dart';
 
 class AccountMenu extends ConsumerWidget {
   const AccountMenu({super.key});
@@ -73,6 +74,11 @@ class AccountPanel extends ConsumerWidget {
 
   void _openSettings(BuildContext context) => _go(context, Routes.accountSettings);
 
+  void _openShortcuts(BuildContext context) {
+    final navigator = Navigator.of(context)..pop();
+    unawaited(showShortcutsDialog(navigator.context));
+  }
+
   void _go(BuildContext context, String location) {
     final router = GoRouter.of(context);
     Navigator.of(context).pop();
@@ -126,6 +132,12 @@ class AccountPanel extends ConsumerWidget {
                       onPressed: () => _openSettings(context),
                       icon: const Icon(FluentIcons.settings_24_regular, size: 18),
                       label: Text(l10n.accountSettings),
+                    ),
+                    SizedBox(height: spacing / 2),
+                    FilledButton.tonalIcon(
+                      onPressed: () => _openShortcuts(context),
+                      icon: const Icon(FluentIcons.keyboard_24_regular, size: 18),
+                      label: Text(l10n.shortcutsTitle),
                     ),
                     if (user.isAdmin) ...[
                       SizedBox(height: spacing / 2),

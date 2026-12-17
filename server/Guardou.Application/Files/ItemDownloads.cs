@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Guardou.Application.Spaces;
 using Guardou.Domain.Files;
 
 namespace Guardou.Application.Files;
@@ -14,6 +15,7 @@ public sealed class ItemDownloads
     private readonly ItemTree _tree;
     private readonly ArchiveLimits _limits;
     private readonly ArchiveSlots _slots;
+    private readonly ContentKeys _keys;
 
     internal ItemDownloads(
         IBlobStore blobs,
@@ -21,7 +23,8 @@ public sealed class ItemDownloads
         AccessibleItems items,
         ItemTree tree,
         ArchiveLimits limits,
-        ArchiveSlots slots)
+        ArchiveSlots slots,
+        ContentKeys keys)
     {
         _blobs = blobs;
         _mimeTypes = mimeTypes;
@@ -29,6 +32,7 @@ public sealed class ItemDownloads
         _tree = tree;
         _limits = limits;
         _slots = slots;
+        _keys = keys;
     }
 
     public async Task<FileDownload> OpenFileAsync(string userId, string id, CancellationToken cancellationToken)
@@ -42,7 +46,7 @@ public sealed class ItemDownloads
         Item item = (await _items.FindActiveAsync(userId, id, cancellationToken)).Item;
         RequireContent(item);
         return item.StorageKey is { } key
-            ? new FileDownload(item.Name, _mimeTypes.MimeTypeOf(item.Name), item.Modified, _blobs.OpenRead(key))
+            ? new FileDownload(item.Name, _mimeTypes.MimeTypeOf(item.Name), item.Modified, await OpenReadAsync(key, cancellationToken))
             : null;
     }
 
@@ -131,8 +135,13 @@ public sealed class ItemDownloads
         await using Stream target = await entry.OpenAsync(cancellationToken);
         if (key is not null)
         {
-            await using Stream source = _blobs.OpenRead(key);
+            await using Stream source = await OpenReadAsync(key, cancellationToken);
             await source.CopyToAsync(target, cancellationToken);
         }
+    }
+
+    private async Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken)
+    {
+        return _blobs.OpenRead(await _keys.BlobAsync(key, cancellationToken));
     }
 }

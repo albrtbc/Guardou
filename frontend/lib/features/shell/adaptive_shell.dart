@@ -14,6 +14,7 @@ import '../uploads/upload_queue_controller.dart';
 import 'new_item_button.dart';
 import 'shell_destination.dart';
 import 'shell_navigation_drawer.dart';
+import 'shell_shortcuts.dart';
 import 'shell_top_bar.dart';
 
 class AdaptiveShell extends ConsumerWidget {
@@ -34,29 +35,31 @@ class AdaptiveShell extends ConsumerWidget {
     final selected = currentSpaceId == null ? ShellDestination.fromPath(location) : ShellDestination.spaces;
     void select(ShellDestination destination) => context.go(destination.path);
 
-    return FileDropListener(
-      child: switch (WindowSizeClass.of(context)) {
-        WindowSizeClass.compact => _CompactShell(
-          selected: selected,
-          currentSpaceId: currentSpaceId,
-          onSelected: select,
-          currentFolderId: currentFolderId,
-          child: child,
-        ),
-        WindowSizeClass.medium => _MediumShell(
-          selected: selected,
-          onSelected: select,
-          currentFolderId: currentFolderId,
-          child: child,
-        ),
-        WindowSizeClass.expanded => _ExpandedShell(
-          selected: selected,
-          currentSpaceId: currentSpaceId,
-          onSelected: select,
-          currentFolderId: currentFolderId,
-          child: child,
-        ),
-      },
+    return ShellShortcuts(
+      child: FileDropListener(
+        child: switch (WindowSizeClass.of(context)) {
+          WindowSizeClass.compact => _CompactShell(
+            selected: selected,
+            currentSpaceId: currentSpaceId,
+            onSelected: select,
+            currentFolderId: currentFolderId,
+            child: child,
+          ),
+          WindowSizeClass.medium => _MediumShell(
+            selected: selected,
+            onSelected: select,
+            currentFolderId: currentFolderId,
+            child: child,
+          ),
+          WindowSizeClass.expanded => _ExpandedShell(
+            selected: selected,
+            currentSpaceId: currentSpaceId,
+            onSelected: select,
+            currentFolderId: currentFolderId,
+            child: child,
+          ),
+        },
+      ),
     );
   }
 }
@@ -144,20 +147,25 @@ class _MediumShell extends StatelessWidget {
       body: _WithUploadPanel(
         child: Row(
           children: [
-            NavigationRail(
-              selectedIndex: index < 0 ? null : index,
-              onDestinationSelected: (index) => onSelected(ShellDestination.rail[index]),
-              labelType: NavigationRailLabelType.all,
-              backgroundColor: Colors.transparent,
-              leading: NewItemButton(style: NewItemButtonStyle.small, folderId: currentFolderId ?? Routes.rootFolderId),
-              destinations: [
-                for (final destination in ShellDestination.rail)
-                  NavigationRailDestination(
-                    icon: Icon(destination.icon),
-                    selectedIcon: Icon(destination.selectedIcon),
-                    label: Text(destination.shortLabel(l10n)),
-                  ),
-              ],
+            FocusTraversalGroup(
+              child: NavigationRail(
+                selectedIndex: index < 0 ? null : index,
+                onDestinationSelected: (index) => onSelected(ShellDestination.rail[index]),
+                labelType: NavigationRailLabelType.all,
+                backgroundColor: Colors.transparent,
+                leading: NewItemButton(
+                  style: NewItemButtonStyle.small,
+                  folderId: currentFolderId ?? Routes.rootFolderId,
+                ),
+                destinations: [
+                  for (final destination in ShellDestination.rail)
+                    NavigationRailDestination(
+                      icon: Icon(destination.icon),
+                      selectedIcon: Icon(destination.selectedIcon),
+                      label: Text(destination.shortLabel(l10n)),
+                    ),
+                ],
+              ),
             ),
             Expanded(child: ContentPanel(child: child)),
           ],
@@ -191,13 +199,15 @@ class _ExpandedShell extends StatelessWidget {
           children: [
             SizedBox(
               width: AppTokens.of(context).navigationWidth,
-              child: ShellNavigationDrawer(
-                selected: selected,
-                selectedSpaceId: currentSpaceId,
-                onSelected: onSelected,
-                onSpaceSelected: (space) => context.go(Routes.folder(space.root.id)),
-                currentFolderId: currentFolderId,
-                inline: true,
+              child: FocusTraversalGroup(
+                child: ShellNavigationDrawer(
+                  selected: selected,
+                  selectedSpaceId: currentSpaceId,
+                  onSelected: onSelected,
+                  onSpaceSelected: (space) => context.go(Routes.folder(space.root.id)),
+                  currentFolderId: currentFolderId,
+                  inline: true,
+                ),
               ),
             ),
             Expanded(child: ContentPanel(child: child)),
@@ -222,7 +232,7 @@ class ContentPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(tokens.panelRadius),
         child: ColoredBox(
           color: tokens.panelColor,
-          child: _WithStatusBar(child: child),
+          child: FocusTraversalGroup(child: _WithStatusBar(child: child)),
         ),
       ),
     );

@@ -139,7 +139,7 @@ internal sealed class FakeItemStore : IItemStore
         throw new NotSupportedException();
     }
 
-    public Task<bool> CompleteCopyAsync(Guid id, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<Item>> FindManyAsync(string ownerId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
         throw new NotSupportedException();
     }
@@ -149,7 +149,7 @@ internal sealed class FakeItemStore : IItemStore
         throw new NotSupportedException();
     }
 
-    public Task<IReadOnlyList<string>> StorageKeysAsync(string ownerId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<Item>> WithStorageKeyAsync(string storageKey, CancellationToken cancellationToken)
     {
         throw new NotSupportedException();
     }

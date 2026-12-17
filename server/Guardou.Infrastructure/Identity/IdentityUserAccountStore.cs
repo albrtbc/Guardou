@@ -198,6 +198,7 @@ internal sealed class IdentityUserAccountStore(
         {
             await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync();
             await context.Set<Item>().Where(item => item.OwnerId == id).ExecuteDeleteAsync();
+            await context.Set<Blob>().Where(blob => blob.OwnerId == id).ExecuteDeleteAsync();
             await userManager.DeleteAsync(user);
             await transaction.CommitAsync();
             await index.RemoveOwnerAsync(id, CancellationToken.None);

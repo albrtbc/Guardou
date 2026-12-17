@@ -7,6 +7,8 @@ class ItemKeyRegistry {
 
   GlobalKey keyFor(String id) => _keys.putIfAbsent(id, GlobalKey.new);
 
+  BuildContext? contextOf(String id) => _keys[id]?.currentContext;
+
   Iterable<MapEntry<String, GlobalKey>> get entries => _keys.entries;
 }
 

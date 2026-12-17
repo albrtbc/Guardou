@@ -4,7 +4,7 @@ public sealed class Space
 {
     private readonly List<SpaceMember> _members = [];
 
-    private Space(string id, string name, string icon, string color, string ownerId, DateTimeOffset created)
+    private Space(string id, string name, string icon, string color, string ownerId, DateTimeOffset created, SpaceKeyEnvelope? keyEnvelope)
     {
         Id = id;
         Name = name;
@@ -12,6 +12,7 @@ public sealed class Space
         Color = color;
         OwnerId = ownerId;
         Created = created;
+        KeyEnvelope = keyEnvelope;
     }
 
     public string Id { get; private set; }
@@ -26,11 +27,17 @@ public sealed class Space
 
     public DateTimeOffset Created { get; private set; }
 
+    public SpaceKeyEnvelope? KeyEnvelope { get; private set; }
+
+    public Guid? ChatFolderId { get; private set; }
+
+    public bool IsEncrypted => KeyEnvelope is not null;
+
     public IReadOnlyCollection<SpaceMember> Members => _members;
 
-    public static Space Create(SpaceLook look, string ownerId, DateTimeOffset now)
+    public static Space Create(SpaceLook look, string ownerId, DateTimeOffset now, SpaceKeyEnvelope? keyEnvelope)
     {
-        return new Space(Guid.CreateVersion7(now).ToString(), look.Name, look.Icon, look.Color, ownerId, now);
+        return new Space(Guid.CreateVersion7(now).ToString(), look.Name, look.Icon, look.Color, ownerId, now, keyEnvelope);
     }
 
     public bool IsOwner(string userId)
@@ -58,6 +65,16 @@ public sealed class Space
         Name = look.Name;
         Icon = look.Icon;
         Color = look.Color;
+    }
+
+    public void ChangeKeyEnvelope(SpaceKeyEnvelope keyEnvelope)
+    {
+        KeyEnvelope = IsEncrypted ? keyEnvelope : throw new InvalidOperationException("The space is not encrypted.");
+    }
+
+    public void UseChatFolder(Guid folderId)
+    {
+        ChatFolderId = folderId;
     }
 
     public void AddMember(string userId, DateTimeOffset now)

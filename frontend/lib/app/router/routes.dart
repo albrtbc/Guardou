@@ -15,6 +15,7 @@ abstract final class Routes {
   static const shared = '/shared';
   static const trash = '/trash';
   static const spaces = '/spaces';
+  static const chat = '/chat';
   static const accountSettings = '/settings';
   static const admin = '/admin';
   static const adminUsers = '/admin/users';
@@ -36,7 +37,14 @@ abstract final class Routes {
 
   static String fileItem(String id) => '$file/${Uri.encodeComponent(id)}';
 
-  static String viewer(String id) => '$view/${Uri.encodeComponent(id)}';
+  static const backParameter = 'back';
+
+  static String viewer(String id, {String? back}) => Uri(
+    path: '$view/${Uri.encodeComponent(id)}',
+    queryParameters: back == null ? null : {backParameter: back},
+  ).toString();
+
+  static String spaceChat(String id) => '$spaces/${Uri.encodeComponent(id)}$chat';
 
   static String spaceTrash(String id) => '$spaces/${Uri.encodeComponent(id)}$trash';
 
@@ -47,6 +55,9 @@ abstract final class Routes {
   static String sharedViewer(String token, String id) => '${sharedRoot(token)}$view/${Uri.encodeComponent(id)}';
 
   static bool isPublic(String path) => path.startsWith('$sharedLink/');
+
+  static String? localPath(String? location) =>
+      location != null && location.startsWith('/') && !location.startsWith('//') ? location : null;
 
   static String? spaceIdOf(String location) {
     final segments = Uri.parse(location).pathSegments.where((segment) => segment.isNotEmpty).toList();

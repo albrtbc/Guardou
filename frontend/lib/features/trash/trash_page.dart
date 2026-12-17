@@ -13,6 +13,7 @@ import '../configuration/configuration_controller.dart';
 import '../../core/layout/window_size_class.dart';
 import '../../core/widgets/page_header.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../shortcuts/app_command.dart';
 import '../files/drag_select_area.dart';
 import '../files/file_actions.dart';
 import '../files/file_presentation.dart';
@@ -207,11 +208,10 @@ class _TrashPageState extends ConsumerState<TrashPage> {
             child: Text(l10n.trashRetention(days), style: Theme.of(context).textTheme.bodySmall),
           ),
         Expanded(
-          child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.keyA, control: true): () =>
-                  _selection.selectAll([for (final entry in entries) entry.entry.id]),
-              const SingleActivator(LogicalKeyboardKey.escape): _selection.clear,
+          child: CommandShortcuts(
+            handlers: {
+              AppCommand.selectAll: () => _selection.selectAll([for (final entry in entries) entry.entry.id]),
+              AppCommand.clearSelection: selection.isEmpty ? null : _selection.clear,
             },
             child: Focus(
               autofocus: true,

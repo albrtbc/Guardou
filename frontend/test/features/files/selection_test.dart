@@ -39,4 +39,13 @@ void main() {
     expect(selection.ids, {'b'});
     expect(selection.anchor, isNull);
   });
+
+  test('keeps the lead on the last item that the user reached', () {
+    expect(Selection.empty.only('b').lead, 'b');
+    expect(Selection.empty.only('b').extendTo('d', order).lead, 'd');
+    expect(Selection.empty.only('b').extendTo('d', order).anchor, 'b');
+    expect(Selection.empty.toggle('c').lead, 'c');
+    expect(Selection.empty.only('c').all(order).lead, 'c');
+    expect(Selection.empty.only('c').retainOnly(['a']).lead, isNull);
+  });
 }

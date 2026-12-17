@@ -1,3 +1,5 @@
+using Guardou.Application.Files;
+using Guardou.Domain.Files;
 using Guardou.Domain.Previews;
 using Guardou.Infrastructure.Files;
 using Guardou.Infrastructure.Previews;
@@ -22,7 +24,8 @@ public sealed class VipsPreviewRendererTests : IDisposable
         _blobs = new LocalBlobStore(_paths);
         _renderer = new VipsPreviewRenderer(
             [new VipsImageSource(), new RawImageSource(), new HeicImageSource(_paths), new PdfImageSource(_paths), new VideoImageSource()],
-            _blobs);
+            _blobs,
+            _paths);
     }
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
@@ -50,6 +53,18 @@ public sealed class VipsPreviewRendererTests : IDisposable
     public void SupportsOtherFormatsOnlyWithTheTool(string fileName, string tool)
     {
         Assert.Equal(new ExternalTool(tool).IsAvailable, _renderer.Supports(fileName));
+    }
+
+    [Fact]
+    public async Task RendersEncryptedBlobsAndRemovesThePlainCopy()
+    {
+        IReadOnlyDictionary<PreviewSize, byte[]> previews = await RenderAsync(
+            TestImages.Encode(800, 400, ".png"),
+            "wide.png",
+            ContentKey.Generate());
+
+        Assert.Equal((800, 400), Dimensions(previews[PreviewSize.Large]));
+        Assert.Empty(Directory.GetFileSystemEntries(_paths.TemporaryDirectory));
     }
 
     [Fact]
@@ -215,11 +230,14 @@ public sealed class VipsPreviewRendererTests : IDisposable
         return (decoded.Width, decoded.Height);
     }
 
-    private async Task<IReadOnlyDictionary<PreviewSize, byte[]>> RenderAsync(byte[] content, string fileName)
+    private async Task<IReadOnlyDictionary<PreviewSize, byte[]>> RenderAsync(
+        byte[] content,
+        string fileName,
+        ContentKey? encryption = null)
     {
         string key = $"owner/2026/01/02/{Guid.NewGuid():N}.{Path.GetExtension(fileName).TrimStart('.')}";
         using MemoryStream source = new(content);
-        await _blobs.WriteAsync(key, source, Modified, CancellationToken);
-        return await _renderer.RenderAsync(key, fileName, CancellationToken);
+        await _blobs.WriteAsync(key, source, Modified, encryption, CancellationToken);
+        return await _renderer.RenderAsync(new StoredBlob(key, encryption), fileName, CancellationToken);
     }
 }

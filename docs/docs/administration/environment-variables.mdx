@@ -55,3 +55,9 @@ A comma-separated list of the IP addresses or CIDR ranges of the reverse proxies
 ### `AllowedHosts`
 
 Not a Guardou variable, but ASP.NET Core's host filtering, which Guardou uses. A list of host names separated by `;`. The default is `*`. Keep `127.0.0.1` in the list, because the container's health check calls it, and `localhost`, so that `http://localhost:2286` keeps working. See [Reverse Proxy](./reverse-proxy.mdx#allowedhosts).
+
+## Encrypted spaces
+
+| Variable                       | Default | Description                                                                                         |
+| ------------------------------ | ------- | --------------------------------------------------------------------------------------------------- |
+| `ENCRYPTED_SPACE_IDLE_MINUTES` | `15`    | An unlocked [encrypted space](../usage/encrypted-spaces) locks for a user after this number of minutes without activity. 1 to 1440. |

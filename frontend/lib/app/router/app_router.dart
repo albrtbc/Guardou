@@ -7,6 +7,7 @@ import '../../features/auth/login_page.dart';
 import '../../features/auth/password_change_page.dart';
 import '../../features/auth/register_page.dart';
 import '../../features/auth/session_controller.dart';
+import '../../features/chat/space_chat_page.dart';
 import '../../features/configuration/configuration_controller.dart';
 import '../../features/errors/error_page.dart';
 import '../../features/errors/loading_page.dart';
@@ -83,7 +84,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '${Routes.view}/:${Routes.idParameter}',
         builder: (_, state) {
           final id = state.pathParameters[Routes.idParameter] ?? '';
-          return ViewerPage(key: ValueKey(id), fileId: id);
+          return ViewerPage(
+            key: ValueKey(id),
+            fileId: id,
+            back: Routes.localPath(state.uri.queryParameters[Routes.backParameter]),
+          );
         },
       ),
       GoRoute(
@@ -148,6 +153,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: Routes.spaces,
             pageBuilder: (_, _) => const NoTransitionPage(child: SpacesPage()),
             routes: [
+              GoRoute(
+                path: ':${Routes.idParameter}${Routes.chat}',
+                pageBuilder: (_, state) {
+                  final id = state.pathParameters[Routes.idParameter] ?? '';
+                  return NoTransitionPage(
+                    child: SpaceChatPage(key: ValueKey(id), spaceId: id),
+                  );
+                },
+              ),
               GoRoute(
                 path: ':${Routes.idParameter}${Routes.trash}',
                 pageBuilder: (_, state) {

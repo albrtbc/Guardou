@@ -233,7 +233,7 @@ public sealed class ItemsTests : SignedInTests
     }
 
     [Fact]
-    public async Task CopiesFoldersWithNewBlobs()
+    public async Task CopiesFoldersWithTheSameBlobs()
     {
         ItemEntry docs = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
         ItemEntry reports = await Client.CreateFolderEntryAsync(docs.Id, "reports");
@@ -248,7 +248,7 @@ public sealed class ItemsTests : SignedInTests
         Assert.Equal("docs (1)", copy.Name);
         Assert.NotEqual(reports.Id, copiedReports.Entry.Id);
         Assert.Equal("a", (await Client.GetItemAsync(copiedFile.Id, "?content=true")).Content);
-        Assert.Equal(2, BlobFiles().Count);
+        Assert.Single(BlobFiles());
         Assert.Equal(HttpStatusCode.BadRequest, (await Client.TransferAsync("copy", docs.Id, reports.Id)).StatusCode);
     }
 

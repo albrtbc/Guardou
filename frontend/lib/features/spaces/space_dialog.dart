@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import '../../api/generated/models/space_entry.dart';
-import '../../api/generated/models/space_request.dart';
+import '../../api/generated/models/new_space_request.dart';
 import '../../app/theme/space_colors.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../settings/settings_section.dart';
 import 'space_icons.dart';
+import 'space_passphrase_fields.dart';
 
-Future<SpaceRequest?> showSpaceDialog(BuildContext context, {SpaceEntry? space}) => showDialog<SpaceRequest>(
+Future<NewSpaceRequest?> showSpaceDialog(BuildContext context, {SpaceEntry? space}) => showDialog<NewSpaceRequest>(
   context: context,
   builder: (_) => _SpaceDialog(space: space),
 );
@@ -30,12 +31,15 @@ class _SpaceDialogState extends State<_SpaceDialog> {
   late final _name = TextEditingController(text: widget.space?.name ?? '');
   late String _icon = widget.space?.icon ?? SpaceIcons.defaultName;
   late String _color = widget.space?.color ?? SpaceColors.defaultName;
+  final _passphrase = TextEditingController();
+  bool _encrypted = false;
 
   bool get _isNew => widget.space == null;
 
   @override
   void dispose() {
     _name.dispose();
+    _passphrase.dispose();
     super.dispose();
   }
 
@@ -46,7 +50,14 @@ class _SpaceDialogState extends State<_SpaceDialog> {
 
   void _submit() {
     if (_formKey.currentState?.validate() ?? false) {
-      Navigator.of(context).pop(SpaceRequest(name: _name.text.trim(), icon: _icon, color: _color));
+      Navigator.of(context).pop(
+        NewSpaceRequest(
+          name: _name.text.trim(),
+          icon: _icon,
+          color: _color,
+          passphrase: _encrypted ? _passphrase.text : null,
+        ),
+      );
     }
   }
 
@@ -69,8 +80,8 @@ class _SpaceDialogState extends State<_SpaceDialog> {
                 required: true,
                 controller: _name,
                 validator: (value) => _validateName(l10n, value),
-                textInputAction: TextInputAction.done,
-                onFieldSubmitted: (_) => _submit(),
+                textInputAction: _encrypted ? TextInputAction.next : TextInputAction.done,
+                onFieldSubmitted: _encrypted ? null : (_) => _submit(),
               ),
               SettingsField(
                 label: l10n.spaceColor,
@@ -84,6 +95,19 @@ class _SpaceDialogState extends State<_SpaceDialog> {
                   onSelected: (icon) => setState(() => _icon = icon),
                 ),
               ),
+              if (_isNew) ...[
+                SettingsSwitch(
+                  key: const ValueKey('space-encrypted'),
+                  label: l10n.encryptSpace,
+                  value: _encrypted,
+                  onChanged: (value) => setState(() => _encrypted = value),
+                ),
+                Text(l10n.encryptSpaceHint, style: Theme.of(context).textTheme.bodySmall),
+                if (_encrypted)
+                  AutofillGroup(
+                    child: NewPassphraseFields(label: l10n.passphrase, controller: _passphrase, onSubmitted: _submit),
+                  ),
+              ],
             ],
           ),
         ),

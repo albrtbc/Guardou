@@ -6,6 +6,7 @@ import '../../api/generated/models/item_details.dart';
 import '../../core/layout/window_size_class.dart';
 import '../../core/widgets/page_header.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../chat/chat_button.dart';
 import '../spaces/space_manage_button.dart';
 import 'details_panel_controller.dart';
 import 'folder_breadcrumbs.dart';
@@ -24,7 +25,9 @@ class FolderHeader extends StatelessWidget {
           ? const SizedBox.shrink()
           : FolderBreadcrumbs(folder: current, acceptsDrops: !current.shared, inSharedWithMe: current.shared),
       layoutKey: current?.entry.id,
-      actions: [if (current?.space case final space?) SpaceManageButton(spaceId: space.id)],
+      actions: [
+        if (current?.space case final space?) ...[ChatButton(spaceId: space.id), SpaceManageButton(spaceId: space.id)],
+      ],
       readOnly: current != null && !current.entry.permissions.canAddChildren,
     );
   }

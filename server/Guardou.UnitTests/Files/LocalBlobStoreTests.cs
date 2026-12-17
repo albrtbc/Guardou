@@ -1,4 +1,6 @@
 using System.Text;
+using Guardou.Application.Files;
+using Guardou.Domain.Files;
 using Guardou.Infrastructure.Files;
 using Guardou.Infrastructure.Storage;
 
@@ -40,11 +42,11 @@ public sealed class LocalBlobStoreTests : IDisposable
     {
         await WriteAsync("owner/a.txt", "hello");
 
-        await _store.CopyAsync("owner/a.txt", "owner/b.txt", CancellationToken);
+        await _store.CopyAsync(Plain("owner/a.txt"), Plain("owner/b.txt"), CancellationToken);
         _store.Delete("owner/a.txt");
 
         Assert.False(File.Exists(_data.Combine("files", "owner", "a.txt")));
-        await using Stream copy = _store.OpenRead("owner/b.txt");
+        await using Stream copy = _store.OpenRead(Plain("owner/b.txt"));
         using StreamReader reader = new(copy);
         Assert.Equal("hello", await reader.ReadToEndAsync(CancellationToken));
     }
@@ -56,7 +58,7 @@ public sealed class LocalBlobStoreTests : IDisposable
         await WriteAsync("owner/b.txt", "partial");
         await File.WriteAllTextAsync(_data.Combine("files", "owner", "b.txt.part"), "stale", CancellationToken);
 
-        await _store.CopyAsync("owner/a.txt", "owner/b.txt", CancellationToken);
+        await _store.CopyAsync(Plain("owner/a.txt"), Plain("owner/b.txt"), CancellationToken);
 
         Assert.Equal("hello", await File.ReadAllTextAsync(_data.Combine("files", "owner", "b.txt"), CancellationToken));
         Assert.False(File.Exists(_data.Combine("files", "owner", "b.txt.part")));
@@ -93,9 +95,28 @@ public sealed class LocalBlobStoreTests : IDisposable
         Assert.True(_store.TotalBytes() > 0);
     }
 
+    [Fact]
+    public async Task EncryptsCopiesAndDecryptsBlobs()
+    {
+        ContentKey key = ContentKey.Generate();
+        using MemoryStream source = new(Encoding.UTF8.GetBytes("secret"));
+        await _store.WriteAsync("space/a.txt", source, Modified, key, CancellationToken);
+
+        await _store.CopyAsync(new StoredBlob("space/a.txt", key), Plain("owner/b.txt"), CancellationToken);
+
+        Assert.DoesNotContain("secret", await File.ReadAllTextAsync(_data.Combine("files", "space", "a.txt"), CancellationToken));
+        Assert.Equal("secret", await File.ReadAllTextAsync(_data.Combine("files", "owner", "b.txt"), CancellationToken));
+        Assert.Equal(Modified.UtcDateTime, File.GetLastWriteTimeUtc(_data.Combine("files", "owner", "b.txt")));
+    }
+
+    private static StoredBlob Plain(string key)
+    {
+        return new StoredBlob(key, Encryption: null);
+    }
+
     private async Task<long> WriteAsync(string key, string content)
     {
         using MemoryStream stream = new(Encoding.UTF8.GetBytes(content));
-        return await _store.WriteAsync(key, stream, Modified, CancellationToken);
+        return await _store.WriteAsync(key, stream, Modified, encryption: null, CancellationToken);
     }
 }

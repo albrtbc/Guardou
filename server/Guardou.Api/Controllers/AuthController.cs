@@ -4,6 +4,7 @@ using Guardou.Api.Authorization;
 using Guardou.Api.Errors;
 using Guardou.Api.Models;
 using Guardou.Application.Authentication;
+using Guardou.Application.Spaces;
 using Guardou.Application.Users;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.BearerToken;
@@ -21,6 +22,7 @@ public sealed class AuthController(
     Registration registration,
     SignUp signUp,
     UserAccounts accounts,
+    SpaceEncryption spaceEncryption,
     IAntiforgery antiforgery)
     : ControllerBase
 {
@@ -108,6 +110,7 @@ public sealed class AuthController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public async Task<LogoutResult> Logout(CancellationToken cancellationToken)
     {
+        spaceEncryption.LockAll(User.UserId());
         return new LogoutResult(await sessions.SignOutAsync(cancellationToken));
     }
 

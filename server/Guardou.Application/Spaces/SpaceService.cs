@@ -1,4 +1,5 @@
 using Guardou.Application.Audit;
+using Guardou.Application.Chat;
 using Guardou.Application.Files;
 using Guardou.Application.Persistence;
 using Guardou.Application.Realtime;
@@ -13,10 +14,13 @@ public sealed class SpaceService
 {
     private readonly ISpaceStore _spaces;
     private readonly IItemStore _items;
+    private readonly IChatStore _chat;
     private readonly IUserDirectory _users;
     private readonly ItemEntryFactory _entries;
     private readonly SpaceAccess _access;
     private readonly SpaceRemover _remover;
+    private readonly SpaceKeys _keys;
+    private readonly SpaceKeyRing _ring;
     private readonly IRealtimeEvents _events;
     private readonly IWriteTransactions _transactions;
     private readonly UploadCleanup _uploads;
@@ -26,10 +30,13 @@ public sealed class SpaceService
     internal SpaceService(
         ISpaceStore spaces,
         IItemStore items,
+        IChatStore chat,
         IUserDirectory users,
         ItemEntryFactory entries,
         SpaceAccess access,
         SpaceRemover remover,
+        SpaceKeys keys,
+        SpaceKeyRing ring,
         IRealtimeEvents events,
         IWriteTransactions transactions,
         UploadCleanup uploads,
@@ -38,10 +45,13 @@ public sealed class SpaceService
     {
         _spaces = spaces;
         _items = items;
+        _chat = chat;
         _users = users;
         _entries = entries;
         _access = access;
         _remover = remover;
+        _keys = keys;
+        _ring = ring;
         _events = events;
         _transactions = transactions;
         _uploads = uploads;
@@ -59,10 +69,11 @@ public sealed class SpaceService
         return await EntryAsync(await _access.FindMemberSpaceAsync(userId, id, cancellationToken), userId, cancellationToken);
     }
 
-    public async Task<SpaceEntry> CreateAsync(string userId, SpaceLook look, CancellationToken cancellationToken)
+    public async Task<SpaceEntry> CreateAsync(string userId, SpaceLook look, string? passphrase, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _time.GetUtcNow();
-        Space space = Space.Create(Valid(look), userId, now);
+        SealedKey? sealedKey = passphrase is null ? null : _keys.Create(passphrase);
+        Space space = Space.Create(Valid(look), userId, now, sealedKey?.Envelope);
         await _transactions.RunAsync(
             async () =>
             {
@@ -74,6 +85,11 @@ public sealed class SpaceService
             },
             cancellationToken);
         _audit.SpaceCreated(space.Id);
+        if (sealedKey is not null)
+        {
+            _ring.Unlock(userId, space.Id, sealedKey.Key);
+        }
+
         return await ChangedAsync(space, space.UserIds(), userId, cancellationToken);
     }
 
@@ -131,6 +147,7 @@ public sealed class SpaceService
         bool removed = space.IsMember(memberId);
         space.RemoveMember(memberId);
         await _spaces.SaveAsync(cancellationToken);
+        _ring.Lock(memberId, space.Id);
         if (removed)
         {
             _audit.SpaceMemberRemoved(space.Id, memberId);
@@ -160,10 +177,12 @@ public sealed class SpaceService
         string userId,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<Item> rootItems = await _items.RootsOfAsync(spaces.Select(space => space.Id).ToList(), cancellationToken);
+        List<string> spaceIds = spaces.Select(space => space.Id).ToList();
+        IReadOnlyList<Item> rootItems = await _items.RootsOfAsync(spaceIds, cancellationToken);
         Dictionary<string, ItemEntry> entries = (await _entries.CreateAsync(rootItems, userId, cancellationToken)).ToDictionary(entry => entry.Id);
         Dictionary<string, ItemEntry> roots = rootItems.ToDictionary(root => root.OwnerId, root => entries[ItemId.Format(root.Id)]);
-        IReadOnlyDictionary<string, int> trashed = await _items.TrashedCountsAsync(spaces.Select(space => space.Id).ToList(), cancellationToken);
+        IReadOnlyDictionary<string, int> trashed = await _items.TrashedCountsAsync(spaceIds, cancellationToken);
+        IReadOnlyDictionary<string, int> unread = await _chat.UnreadCountsAsync(userId, spaceIds, cancellationToken);
         List<string> userIds = spaces.SelectMany(space => space.UserIds()).Distinct().ToList();
         Dictionary<string, UserSummary> users = (await _users.FindAsync(userIds, cancellationToken)).ToDictionary(user => user.Id);
         return spaces
@@ -174,6 +193,8 @@ public sealed class SpaceService
                 space.Name,
                 space.Icon,
                 space.Color,
+                space.IsEncrypted,
+                space.IsEncrypted && !_ring.IsUnlocked(userId, space.Id),
                 roots[space.Id],
                 users[space.OwnerId],
                 space.Members
@@ -181,7 +202,8 @@ public sealed class SpaceService
                     .OrderBy(user => user.DisplayName, StringComparer.CurrentCultureIgnoreCase)
                     .ToList(),
                 space.IsOwner(userId),
-                trashed.GetValueOrDefault(space.Id)))
+                trashed.GetValueOrDefault(space.Id),
+                unread.GetValueOrDefault(space.Id)))
             .ToList();
     }
 

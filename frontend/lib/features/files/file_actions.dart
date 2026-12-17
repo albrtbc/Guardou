@@ -24,6 +24,7 @@ import 'dialogs/name_dialog.dart';
 import 'file_views.dart';
 import 'files_service.dart';
 import 'item_action.dart';
+import 'item_clipboard.dart';
 
 class FileActions {
   FileActions(this._context)
@@ -41,6 +42,8 @@ class FileActions {
   TrashService get _trash => _container.read(trashServiceProvider);
 
   BrowserFiles get _browser => _container.read(browserFilesProvider);
+
+  ItemClipboardController get _clipboard => _container.read(itemClipboardProvider.notifier);
 
   OperationStatusController get _status => _container.read(operationStatusProvider.notifier);
 
@@ -130,6 +133,31 @@ class FileActions {
   }
 
   Future<void> move(List<ItemEntry> entries, String destination) => _transferTo(entries, destination, copy: false);
+
+  void copyToClipboard(List<ItemEntry> entries) {
+    _clipboard.copy(entries);
+    _show(_l10n.itemsCopiedToClipboard(entries.length));
+  }
+
+  void cutToClipboard(List<ItemEntry> entries) {
+    _clipboard.cut(entries);
+    _show(_l10n.itemsCutToClipboard(entries.length));
+  }
+
+  Future<void> paste(String folderId) async {
+    final clipboard = _container.read(itemClipboardProvider);
+    if (clipboard == null) {
+      return;
+    }
+    if (!clipboard.cut) {
+      return _transferTo(clipboard.entries, folderId, copy: true);
+    }
+    final moved = clipboard.entries.where((entry) => entry.parentId != folderId).toList();
+    if (moved.isNotEmpty) {
+      _clipboard.clear();
+      await _transferTo(moved, folderId, copy: false);
+    }
+  }
 
   Future<void> _transferTo(List<ItemEntry> entries, String destination, {required bool copy}) async {
     final session = ConflictSession(_askConflict);

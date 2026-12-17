@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/realtime/realtime_connection.dart';
 import '../../core/realtime/realtime_event.dart';
 import '../auth/session_controller.dart';
+import '../chat/chat_changes.dart';
+import '../chat/chat_typing.dart';
 import '../files/file_views.dart';
 import '../notifications/notifications_controller.dart';
 import '../preferences/preferences_controller.dart';
@@ -58,6 +60,11 @@ class RealtimeController extends Notifier<RealtimeStatus> {
       case SpacesChanged():
         ref.invalidate(spacesProvider);
         refreshFileViews(ref.invalidate);
+      case ChatChanged():
+        ref.read(chatChangesProvider.notifier).publish(event);
+        ref.invalidate(spacesProvider);
+      case ChatTyping():
+        ref.read(chatTypingProvider.notifier).receive(event);
       case NotificationReceived(:final notification):
         ref.read(notificationsControllerProvider.notifier).receive(notification);
     }

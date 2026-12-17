@@ -29,4 +29,25 @@ void main() {
     expect(drawer.tileHeight, 40);
     expect(drawer.iconTheme?.resolve({})?.size, 20);
   });
+
+  testWidgets('removes the page transitions and the ink splash for reduced motion', (tester) async {
+    final theme = AppTheme.light(reduceMotion: true);
+    const child = SizedBox();
+    final route = MaterialPageRoute<void>(builder: (_) => child);
+
+    final builders = theme.pageTransitionsTheme.builders;
+    expect(builders.keys, containsAll(TargetPlatform.values));
+    for (final builder in builders.values) {
+      final transition = builder.buildTransitions(
+        route,
+        tester.binding.rootElement!,
+        kAlwaysCompleteAnimation,
+        kAlwaysDismissedAnimation,
+        child,
+      );
+      expect(transition, same(child));
+    }
+    expect(theme.splashFactory, NoSplash.splashFactory);
+    expect(AppTheme.light().splashFactory, isNot(NoSplash.splashFactory));
+  });
 }

@@ -18,8 +18,9 @@ internal sealed class AccessibleItems(
             return ItemAccess.Writable(await owned.FindActiveAsync(userId, reference, cancellationToken), userId);
         }
 
-        return await TryFindActiveAsync(userId, OwnedItems.ParseId(reference), cancellationToken)
-            ?? throw OwnedItems.NotFound(reference);
+        Guid id = OwnedItems.ParseId(reference);
+        return await TryFindActiveAsync(userId, id, cancellationToken)
+            ?? throw await writable.MissingAsync(userId, id, reference, cancellationToken);
     }
 
     public async Task<ItemAccess?> TryFindActiveAsync(string userId, Guid id, CancellationToken cancellationToken)

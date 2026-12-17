@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Guardou.Api.Models;
 using Guardou.Api.Realtime;
+using Guardou.Application.Chat;
 using Guardou.Application.Files;
 using Guardou.Application.Notifications;
 using Guardou.Application.Users;
@@ -136,6 +137,27 @@ public sealed class RealtimeTests : SignedInTests
         await Client.UploadEntryAsync(space.Root.Id, "a.txt", "a");
 
         Assert.Contains(space.Root.Id, (await changed).FolderIds);
+    }
+
+    [Fact]
+    public async Task AChatSendsMessagesAndTypingToTheMembers()
+    {
+        SpaceEntry space = await Client.CreateSpaceEntryAsync("Family");
+        await Client.AddMemberAsync(space.Id, (await Client.FindUserAsync(BobUsername)).Id);
+        await using HubConnection bob = await ConnectAsync(BobUsername, BobPassword);
+
+        Task<ChatTypingEvent> typing = NextAsync<ChatTypingEvent>(bob, nameof(IEventsClient.ChatTyping));
+        await Client.SendTypingAsync(space.Id);
+        Task<ChatChangedEvent> added = NextAsync<ChatChangedEvent>(bob, nameof(IEventsClient.ChatChanged));
+        ChatMessageEntry message = await Client.SendMessageEntryAsync(space.Id, "Hello");
+        ChatChangedEvent addedEvent = await added;
+        Task<ChatChangedEvent> deleted = NextAsync<ChatChangedEvent>(bob, nameof(IEventsClient.ChatChanged));
+        await Client.DeleteMessageAsync(space.Id, message.Id);
+
+        Assert.Equal(TestServerFactory.AdminUsername, (await typing).User.Username);
+        Assert.Equal(space.Id, addedEvent.SpaceId);
+        Assert.Empty(addedEvent.DeletedMessageIds);
+        Assert.Equal([message.Id], (await deleted).DeletedMessageIds);
     }
 
     private async Task<HttpResponseMessage> NegotiateAsync(string origin)

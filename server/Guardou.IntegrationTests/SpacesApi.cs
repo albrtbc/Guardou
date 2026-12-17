@@ -10,7 +10,31 @@ internal static class SpacesApi
 
     public static Task<HttpResponseMessage> CreateSpaceAsync(this HttpClient client, string name, string icon = "folder", string color = "blue")
     {
-        return client.PostAsJsonAsync("/api/spaces", new SpaceRequest(name, icon, color), CancellationToken);
+        return client.PostAsJsonAsync("/api/spaces", new NewSpaceRequest(name, icon, color, Passphrase: null), CancellationToken);
+    }
+
+    public static async Task<SpaceEntry> CreateEncryptedSpaceAsync(this HttpClient client, string name, string passphrase)
+    {
+        return await ReadSpaceAsync(
+            await client.PostAsJsonAsync("/api/spaces", new NewSpaceRequest(name, "folder", "blue", passphrase), CancellationToken));
+    }
+
+    public static Task<HttpResponseMessage> UnlockSpaceAsync(this HttpClient client, string spaceId, string passphrase)
+    {
+        return client.PostAsJsonAsync($"/api/spaces/{spaceId}/unlock", new PassphraseRequest(passphrase), CancellationToken);
+    }
+
+    public static Task<HttpResponseMessage> LockSpaceAsync(this HttpClient client, string spaceId)
+    {
+        return client.PostAsync($"/api/spaces/{spaceId}/lock", null, CancellationToken);
+    }
+
+    public static Task<HttpResponseMessage> ChangePassphraseAsync(this HttpClient client, string spaceId, string passphrase, string newPassphrase)
+    {
+        return client.PutAsJsonAsync(
+            $"/api/spaces/{spaceId}/passphrase",
+            new PassphraseChangeRequest(passphrase, newPassphrase),
+            CancellationToken);
     }
 
     public static async Task<SpaceEntry> CreateSpaceEntryAsync(this HttpClient client, string name)

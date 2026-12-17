@@ -8,6 +8,8 @@ public interface IItemStore
 
     Task<Item?> FindAnyAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Item>> FindManyAsync(string ownerId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     Task<Item?> FindRootAsync(string ownerId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Guid>> RootIdsAsync(CancellationToken cancellationToken);
@@ -42,11 +44,9 @@ public interface IItemStore
 
     Task<IReadOnlyList<Guid>> CopyingFileIdsAsync(CancellationToken cancellationToken);
 
-    Task<bool> CompleteCopyAsync(Guid id, CancellationToken cancellationToken);
-
     Task<long> PendingCopyBytesAsync(CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<string>> StorageKeysAsync(string ownerId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Item>> WithStorageKeyAsync(string storageKey, CancellationToken cancellationToken);
 
     void Add(Item item);
 

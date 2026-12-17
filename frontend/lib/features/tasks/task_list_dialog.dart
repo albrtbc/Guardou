@@ -107,7 +107,7 @@ class _TaskTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return ListTile(
-      title: Text(task.itemName.isEmpty ? l10n.myFiles : task.itemName, overflow: TextOverflow.ellipsis),
+      title: Text(_title(l10n), overflow: TextOverflow.ellipsis),
       subtitle: Text(
         [task.owner, taskPriorityLabel(task.priority, l10n), taskUpdatedLabel(task, l10n), ?task.error].join(' · '),
         maxLines: 3,
@@ -115,6 +115,14 @@ class _TaskTile extends StatelessWidget {
       ),
       trailing: _TaskMenu(task: task),
     );
+  }
+
+  String _title(AppLocalizations l10n) {
+    return switch (task.itemName) {
+      null => l10n.encryptedItem,
+      '' => l10n.myFiles,
+      final name => name,
+    };
   }
 }
 

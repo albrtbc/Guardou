@@ -13,9 +13,10 @@ import 'media_siblings.dart';
 import 'media_viewer.dart';
 
 class ViewerPage extends ConsumerWidget {
-  const ViewerPage({super.key, required this.fileId});
+  const ViewerPage({super.key, required this.fileId, this.back});
 
   final String fileId;
+  final String? back;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,7 +24,7 @@ class ViewerPage extends ConsumerWidget {
     ref.watch(itemOpenProvider(fileId));
 
     return Theme(
-      data: AppTheme.dark(),
+      data: AppTheme.dark(reduceMotion: MediaQuery.disableAnimationsOf(context)),
       child: switch (ref.watch(fileDetailsProvider(fileId))) {
         AsyncValue(hasValue: true, :final value?) => _viewer(ref, value.entry),
         AsyncValue(:final error?) => Scaffold(
@@ -43,12 +44,12 @@ class ViewerPage extends ConsumerWidget {
 
   Widget _viewer(WidgetRef ref, ItemEntry entry) {
     final parentId = entry.parentId;
-    final close = parentId == null ? Routes.shared : Routes.fileItem(entry.id);
+    final close = back ?? (parentId == null ? Routes.shared : Routes.fileItem(entry.id));
     return MediaViewer(
       entry: entry,
       source: ref.watch(filesServiceProvider),
       siblings: parentId == null ? const [] : ref.watch(mediaSiblingsProvider(parentId)),
-      viewerRoute: Routes.viewer,
+      viewerRoute: (id) => Routes.viewer(id, back: back),
       leading: ViewerCloseButton(location: close),
       closeLocation: close,
     );

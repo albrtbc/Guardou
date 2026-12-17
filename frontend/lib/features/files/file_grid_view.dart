@@ -114,7 +114,7 @@ class FileGridView extends StatelessWidget {
   static int _fit(double width, double tileWidth, double spacing) =>
       max(_minimumColumns, ((width + spacing) / (tileWidth + spacing)).floor());
 
-  static ShapeBorder _shape() => RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radius));
+  static OutlinedBorder _shape() => RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radius));
 
   static Color _cardColor(BuildContext context) => Theme.of(context).colorScheme.surfaceContainerLow;
 }

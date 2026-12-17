@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guardou/features/shell/account_menu.dart';
+import 'package:guardou/features/shortcuts/shortcuts_dialog.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/test_app.dart';
@@ -56,5 +57,15 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(() => location.assign(providerLogout)).called(1);
+  });
+
+  testWidgets('opens the keyboard shortcuts and closes the panel', (tester) async {
+    await openPanel(tester, const Size(1280, 800));
+
+    await tester.tap(find.text('Keyboard shortcuts'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AccountPanel), findsNothing);
+    expect(find.byType(ShortcutsDialog), findsOneWidget);
   });
 }

@@ -1,15 +1,18 @@
+using Guardou.Application.Files;
 using Guardou.Application.Previews;
 using Guardou.Domain.Files;
 using Guardou.Domain.Previews;
 using Guardou.Infrastructure.Files;
+using Guardou.Infrastructure.Storage;
 using NetVips;
 
 namespace Guardou.Infrastructure.Previews;
 
-internal sealed class VipsPreviewRenderer(IEnumerable<IImageSource> sources, LocalBlobStore blobs) : IPreviewRenderer
+internal sealed class VipsPreviewRenderer(IEnumerable<IImageSource> sources, LocalBlobStore blobs, StoragePaths paths) : IPreviewRenderer
 {
     private const int Quality = 80;
     private const string OrientationField = "orientation";
+    private const string SourceName = "source";
 
     private readonly IImageSource[] _sources = sources.ToArray();
 
@@ -24,14 +27,26 @@ internal sealed class VipsPreviewRenderer(IEnumerable<IImageSource> sources, Loc
     }
 
     public async Task<IReadOnlyDictionary<PreviewSize, byte[]>> RenderAsync(
-        string storageKey,
+        StoredBlob blob,
         string fileName,
         CancellationToken cancellationToken)
     {
         string extension = ItemName.Extension(fileName);
         IImageSource source = SourceFor(fileName) ?? throw new InvalidDataException($"The file '{fileName}' has no preview.");
-        SourceImage image = await source.ReadAsync(blobs.PathOf(storageKey), extension, cancellationToken);
-        return Render(image, cancellationToken);
+        if (blob.Encryption is null)
+        {
+            return Render(await source.ReadAsync(blobs.PathOf(blob.Key), extension, cancellationToken), cancellationToken);
+        }
+
+        using ScratchDirectory scratch = new(paths.TemporaryDirectory);
+        string path = scratch.Combine($"{SourceName}.{extension}");
+        await using (Stream content = blobs.OpenRead(blob))
+        {
+            await using FileStream target = File.Create(path);
+            await content.CopyToAsync(target, cancellationToken);
+        }
+
+        return Render(await source.ReadAsync(path, extension, cancellationToken), cancellationToken);
     }
 
     private IImageSource? SourceFor(string fileName)

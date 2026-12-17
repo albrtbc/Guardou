@@ -6,12 +6,14 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guardou/api/generated/models/item_details.dart';
 import 'package:guardou/api/generated/models/item_kind.dart';
+import 'package:guardou/api/generated/models/new_space_request.dart';
 import 'package:guardou/api/generated/models/space_entry.dart';
 import 'package:guardou/api/generated/models/space_request.dart';
 import 'package:guardou/api/generated/models/space_summary.dart';
 import 'package:guardou/api/generated/models/trash_entry.dart';
 import 'package:guardou/api/generated/models/user_summary.dart';
 import 'package:guardou/app/router/routes.dart';
+import 'package:guardou/core/api/api_problem.dart';
 import 'package:guardou/core/widgets/navigation_list.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -32,7 +34,7 @@ void main() {
     email: 'bob@example.com',
     hasPicture: false,
   );
-  const familySummary = SpaceSummary(id: 'space-id', name: 'Family', icon: 'home', color: 'green');
+  const familySummary = SpaceSummary(id: 'space-id', name: 'Family', icon: 'home', color: 'green', encrypted: false);
   final familyRoot = testEntry(
     'Family',
     id: 'space-root',
@@ -46,14 +48,20 @@ void main() {
     name: 'Family',
     icon: 'home',
     color: 'green',
+    encrypted: false,
+    locked: false,
     root: familyRoot,
     owner: owner,
     members: const [bob],
     canManage: true,
     trashedItems: 0,
+    unreadMessages: 0,
   );
 
-  setUpAll(() => registerFallbackValue(const SpaceRequest(name: '', icon: '', color: '')));
+  setUpAll(() {
+    registerFallbackValue(const SpaceRequest(name: '', icon: '', color: ''));
+    registerFallbackValue(const NewSpaceRequest(name: '', icon: '', color: '', passphrase: null));
+  });
 
   Future<void> pumpSpaces(WidgetTester tester, MockSpacesService spaces, {Size size = const Size(1280, 800)}) =>
       pumpRoutedApp(
@@ -161,8 +169,123 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Create'));
     await tester.pumpAndSettle();
 
-    verify(() => spaces.create(const SpaceRequest(name: 'Family', icon: 'home', color: 'green'))).called(1);
+    verify(
+      () => spaces.create(const NewSpaceRequest(name: 'Family', icon: 'home', color: 'green', passphrase: null)),
+    ).called(1);
     expect(find.text('Space Family created'), findsOneWidget);
+  });
+
+  testWidgets('creates an encrypted space with a confirmed passphrase', (tester) async {
+    final spaces = stubSpaces();
+    when(() => spaces.create(any())).thenAnswer((_) async => family);
+    await pumpSpaces(tester, spaces);
+
+    await tester.tap(find.text('New space').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)).first,
+      'Vault',
+    );
+    final encrypt = find.descendant(of: find.byKey(const ValueKey('space-encrypted')), matching: find.byType(Switch));
+    await tester.ensureVisible(encrypt);
+    await tester.tap(encrypt);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: find.byKey(const ValueKey('space-passphrase')), matching: find.byType(TextField)),
+      'correct horse',
+    );
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('space-passphrase-confirmation')),
+        matching: find.byType(TextField),
+      ),
+      'other horse',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('The passphrases are not the same.'), findsOneWidget);
+    verifyNever(() => spaces.create(any()));
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('space-passphrase-confirmation')),
+        matching: find.byType(TextField),
+      ),
+      'correct horse',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+    await tester.pumpAndSettle();
+
+    verify(
+      () => spaces.create(
+        const NewSpaceRequest(name: 'Vault', icon: 'folder', color: 'blue', passphrase: 'correct horse'),
+      ),
+    ).called(1);
+  });
+
+  for (final (orientation, size) in [('landscape', const Size(1280, 800)), ('portrait', const Size(400, 800))]) {
+    testWidgets('unlocks a locked space from its folder in $orientation', (tester) async {
+      final files = stubFiles(folders: {Routes.rootFolderId: testFolder(testRoot, const [])});
+      final spaces = stubSpaces(spaces: [family.copyWith(encrypted: true, locked: true)]);
+      var locked = true;
+      when(() => files.item('space-root')).thenAnswer(
+        (_) async => locked
+            ? throw testProblem('space-root', status: 423, codes: [ApiProblem.spaceLockedCode], spaceId: 'space-id')
+            : testFolder(familyRoot, const [], space: familySummary),
+      );
+      when(() => spaces.unlock('space-id', any())).thenAnswer((invocation) async {
+        if (invocation.positionalArguments[1] != 'correct horse') {
+          throw testProblem('unlock', status: 400, codes: [ApiProblem.wrongPassphraseCode]);
+        }
+        locked = false;
+      });
+      await pumpRoutedApp(
+        tester,
+        location: Routes.folder('space-root'),
+        size: size,
+        overrides: serviceOverrides(auth: MockAuthService(), files: files, spaces: spaces),
+      );
+
+      expect(find.text('This space is locked'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Unlock'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'wrong');
+      await tester.tap(
+        find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Unlock')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('The passphrase is not correct.'), findsOneWidget);
+
+      await tester.enterText(
+        find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)),
+        'correct horse',
+      );
+      await tester.tap(
+        find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Unlock')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('This space is locked'), findsNothing);
+    });
+  }
+
+  testWidgets('gives the encryption actions of an encrypted space', (tester) async {
+    final spaces = stubSpaces(spaces: [family.copyWith(encrypted: true, locked: false)]);
+    when(() => spaces.lock('space-id')).thenAnswer((_) async {});
+    await pumpSpaces(tester, spaces);
+
+    expect(find.byIcon(FluentIcons.lock_open_16_regular), findsOneWidget);
+    await tester.tap(find.text('Family').last, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Change passphrase'), findsOneWidget);
+    await tester.tap(find.text('Lock'));
+    await tester.pumpAndSettle();
+
+    verify(() => spaces.lock('space-id')).called(1);
   });
 
   testWidgets('refuses an empty name', (tester) async {

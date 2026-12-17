@@ -19,11 +19,12 @@ class App extends ConsumerWidget {
       configurationControllerProvider.select((configuration) => configuration.value?.applicationName),
     );
     final preferences = ref.watch(preferencesControllerProvider).value;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return MaterialApp.router(
       title: applicationName ?? '',
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(reduceMotion: reduceMotion),
+      darkTheme: AppTheme.dark(reduceMotion: reduceMotion),
       themeMode: preferences?.theme.mode,
       locale: preferences?.language.locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,

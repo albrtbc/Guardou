@@ -1,4 +1,5 @@
 using System.Globalization;
+using Guardou.Application.Chat;
 using Guardou.Application.Files;
 using Guardou.Application.Quotas;
 using Guardou.Application.Search;
@@ -17,6 +18,8 @@ internal sealed partial class ProblemDetailsExceptionHandler(
     IProblemDetailsService problemDetailsService,
     ILogger<ProblemDetailsExceptionHandler> logger) : IExceptionHandler
 {
+    private const string SpaceIdExtension = "spaceId";
+
     public ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         int statusCode = StatusCodeOf(exception);
@@ -93,6 +96,17 @@ internal sealed partial class ProblemDetailsExceptionHandler(
             problem.Extensions[ProblemResponses.CodesExtension] = new[] { ArchiveTooLargeException.Code };
         }
 
+        if (exception is SpaceLockedException locked)
+        {
+            problem.Extensions[ProblemResponses.CodesExtension] = new[] { SpaceLockedException.Code };
+            problem.Extensions[SpaceIdExtension] = locked.SpaceId;
+        }
+
+        if (exception is WrongPassphraseException)
+        {
+            problem.Extensions[ProblemResponses.CodesExtension] = new[] { WrongPassphraseException.Code };
+        }
+
         return problem;
     }
 
@@ -125,6 +139,10 @@ internal sealed partial class ProblemDetailsExceptionHandler(
             SpaceNotFoundException => StatusCodes.Status404NotFound,
             SpaceForbiddenException => StatusCodes.Status403Forbidden,
             InvalidSpaceRequestException => StatusCodes.Status400BadRequest,
+            SpaceLockedException => StatusCodes.Status423Locked,
+            WrongPassphraseException => StatusCodes.Status400BadRequest,
+            InvalidChatRequestException => StatusCodes.Status400BadRequest,
+            ChatMessageNotFoundException => StatusCodes.Status404NotFound,
             _ => StatusCodes.Status500InternalServerError,
         };
     }

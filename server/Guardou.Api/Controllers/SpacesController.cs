@@ -5,13 +5,14 @@ using Guardou.Application.Spaces;
 using Guardou.Domain.Spaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Guardou.Api.Controllers;
 
 [ApiController]
 [Authorize]
 [Route("api/spaces")]
-public sealed class SpacesController(SpaceService spaces) : ControllerBase
+public sealed class SpacesController(SpaceService spaces, SpaceEncryption encryption) : ControllerBase
 {
     private const string MemberRoute = "{id}/members/{userId}";
 
@@ -37,9 +38,10 @@ public sealed class SpacesController(SpaceService spaces) : ControllerBase
     [ProducesResponseType<SpaceEntry>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Create(SpaceRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Create(NewSpaceRequest request, CancellationToken cancellationToken)
     {
-        SpaceEntry space = await spaces.CreateAsync(User.UserId(), LookOf(request), cancellationToken);
+        SpaceLook look = new(request.Name, request.Icon, request.Color);
+        SpaceEntry space = await spaces.CreateAsync(User.UserId(), look, request.Passphrase, cancellationToken);
         return CreatedAtRoute("GetSpace", new { id = space.Id }, space);
     }
 
@@ -86,6 +88,45 @@ public sealed class SpacesController(SpaceService spaces) : ControllerBase
     public async Task<IActionResult> RemoveMember(string id, string userId, CancellationToken cancellationToken)
     {
         await spaces.RemoveMemberAsync(User.UserId(), id, userId, cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("{id}/unlock", Name = "UnlockSpace")]
+    [EnableRateLimiting(AuthenticationRateLimit.Policy)]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> Unlock(string id, PassphraseRequest request, CancellationToken cancellationToken)
+    {
+        await encryption.UnlockAsync(User.UserId(), id, request.Passphrase, cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("{id}/lock", Name = "LockSpace")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Lock(string id, CancellationToken cancellationToken)
+    {
+        await encryption.LockAsync(User.UserId(), id, cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPut("{id}/passphrase", Name = "ChangeSpacePassphrase")]
+    [EnableRateLimiting(AuthenticationRateLimit.Policy)]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> ChangePassphrase(string id, PassphraseChangeRequest request, CancellationToken cancellationToken)
+    {
+        await encryption.ChangePassphraseAsync(User.UserId(), id, request.Passphrase, request.NewPassphrase, cancellationToken);
         return NoContent();
     }
 

@@ -5,4 +5,5 @@ public enum TaskKind
     Preview,
     SearchIndex,
     Copy,
+    Deduplication,
 }

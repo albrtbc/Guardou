@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Guardou.Application.Files;
+using Guardou.Application.Spaces;
 using Guardou.Application.Tasks;
 using Guardou.Domain.Files;
 using Guardou.Domain.Tasks;
@@ -31,8 +32,22 @@ public sealed class TasksTests : SignedInTests
                 new TaskQueueSummary(TaskKind.Preview, 0, 0, 1),
                 new TaskQueueSummary(TaskKind.SearchIndex, 0, 0, 0),
                 new TaskQueueSummary(TaskKind.Copy, 0, 0, 0),
+                new TaskQueueSummary(TaskKind.Deduplication, 0, 0, 0),
             ],
             queues);
+    }
+
+    [Fact]
+    public async Task ListsTasksOfASpaceWithTheSpaceOwner()
+    {
+        using HttpClient bob = await SignInAsBobAsync();
+        SpaceEntry space = await bob.CreateSpaceEntryAsync("Team");
+        ItemEntry broken = await ItemsApi.ReadEntryAsync(await bob.UploadAsync(space.Root.Id, "broken.png", "not an image"));
+
+        TaskEntry task = await Client.WaitForTaskAsync(broken.Id, TaskState.Failed);
+
+        Assert.Equal("broken.png", task.ItemName);
+        Assert.Equal(BobUsername, task.Owner);
     }
 
     [Fact]
@@ -143,6 +158,7 @@ public sealed class TasksTests : SignedInTests
                 new TaskQueueSummary(TaskKind.Preview, 0, 0, 0),
                 new TaskQueueSummary(TaskKind.SearchIndex, 0, 0, 0),
                 new TaskQueueSummary(TaskKind.Copy, 0, 0, 0),
+                new TaskQueueSummary(TaskKind.Deduplication, 0, 0, 0),
             ],
             await Client.ListQueuesAsync());
     }

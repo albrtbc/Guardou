@@ -1,5 +1,7 @@
 using Guardou.Application.Files;
+using Guardou.Application.Spaces;
 using Guardou.Domain.Files;
+using Guardou.Infrastructure.Encryption;
 using Guardou.Infrastructure.Indexing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +14,8 @@ internal sealed class EfItemStore(
     AppDbContext context,
     ItemIndexWriter index,
     StorageUsageCounter usage,
-    ItemChangeOutbox outbox) : IItemStore
+    ItemChangeOutbox outbox,
+    SpaceKeyRing keys) : IItemStore
 {
     private const int UniqueConstraintFailed = 2067;
 
@@ -26,6 +29,13 @@ internal sealed class EfItemStore(
     public Task<Item?> FindAnyAsync(Guid id, CancellationToken cancellationToken)
     {
         return Items.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Item>> FindManyAsync(string ownerId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        return ids.Count == 0
+            ? []
+            : await Items.Where(item => item.OwnerId == ownerId && ids.Contains(item.Id)).ToListAsync(cancellationToken);
     }
 
     public Task<Item?> FindRootAsync(string ownerId, CancellationToken cancellationToken)
@@ -43,11 +53,24 @@ internal sealed class EfItemStore(
         return await Items.Where(item => item.ParentId == null && ownerIds.Contains(item.OwnerId)).ToListAsync(cancellationToken);
     }
 
-    public Task<Item?> FindChildAsync(Guid parentId, string name, CancellationToken cancellationToken)
+    public async Task<Item?> FindChildAsync(Guid parentId, string name, CancellationToken cancellationToken)
     {
-        return Items.SingleOrDefaultAsync(
-            item => item.ParentId == parentId && item.Name == name && item.Trashed == null,
+        string storedName = await StoredNameAsync(parentId, name, cancellationToken);
+        return await Items.SingleOrDefaultAsync(
+            item => item.ParentId == parentId && item.Name == storedName && item.Trashed == null,
             cancellationToken);
+    }
+
+    private async Task<string> StoredNameAsync(Guid parentId, string name, CancellationToken cancellationToken)
+    {
+        IQueryable<string> encrypted = EncryptedSpaces.Ids(context);
+        var parent = await Items
+            .Where(item => item.Id == parentId)
+            .Select(item => new { item.OwnerId, Encrypted = encrypted.Contains(item.OwnerId) })
+            .SingleOrDefaultAsync(cancellationToken);
+        return parent is { Encrypted: true }
+            ? NameCipher.Encrypt(keys.Find(parent.OwnerId) ?? throw new SpaceLockedException(parent.OwnerId), parentId, name)
+            : name;
     }
 
     public async Task<IReadOnlyList<Item>> ChildrenAsync(Guid parentId, CancellationToken cancellationToken)
@@ -165,23 +188,14 @@ internal sealed class EfItemStore(
         return await Items.Where(item => item.CopySourceKey != null).Select(item => item.Id).ToListAsync(cancellationToken);
     }
 
-    public async Task<bool> CompleteCopyAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Item>> WithStorageKeyAsync(string storageKey, CancellationToken cancellationToken)
     {
-        int updated = await Items
-            .Where(item => item.Id == id && item.CopySourceKey != null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.CopySourceKey, (string?)null), cancellationToken);
-        return updated > 0;
+        return await Items.Where(item => item.StorageKey == storageKey).ToListAsync(cancellationToken);
     }
 
     public async Task<long> PendingCopyBytesAsync(CancellationToken cancellationToken)
     {
         return await Items.Where(item => item.CopySourceKey != null).SumAsync(item => item.Size, cancellationToken);
-    }
-
-    public async Task<IReadOnlyList<string>> StorageKeysAsync(string ownerId, CancellationToken cancellationToken)
-    {
-        List<string?> keys = await Items.Where(item => item.OwnerId == ownerId).Select(item => item.StorageKey).ToListAsync(cancellationToken);
-        return keys.OfType<string>().ToList();
     }
 
     public void Add(Item item)

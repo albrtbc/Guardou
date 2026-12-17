@@ -1,5 +1,6 @@
 using Guardou.Application.Audit;
 using Guardou.Application.Authentication;
+using Guardou.Application.Chat;
 using System.Net.Http.Headers;
 using Guardou.Application.Files;
 using Guardou.Application.Notifications;
@@ -18,6 +19,7 @@ using Guardou.Application.Users;
 using Guardou.Domain;
 using Guardou.Domain.Authentication;
 using Guardou.Domain.Users;
+using Guardou.Infrastructure.Encryption;
 using Guardou.Infrastructure.Files;
 using Guardou.Infrastructure.Identity;
 using Guardou.Infrastructure.Identity.Oidc;
@@ -47,8 +49,9 @@ public static class InfrastructureServiceCollectionExtensions
     public static IServiceCollection AddInfrastructure(this IServiceCollection services)
     {
         services.AddSingleton(new StoragePaths(StoragePaths.DefaultRoot));
-        services.AddDbContext<AppDbContext>((provider, options) =>
-            options.UseSqlite(ConnectionString(provider.GetRequiredService<StoragePaths>().DatabaseFile)));
+        services.AddDbContext<AppDbContext>((provider, options) => options
+            .UseSqlite(ConnectionString(provider.GetRequiredService<StoragePaths>().DatabaseFile))
+            .AddInterceptors(ItemNameEncryption.Instance));
         services.AddDbContext<IndexDbContext>((provider, options) =>
             options.UseSqlite(ConnectionString(provider.GetRequiredService<StoragePaths>().IndexDatabaseFile)));
 
@@ -60,6 +63,10 @@ public static class InfrastructureServiceCollectionExtensions
             .AddClaimsPrincipalFactory<SessionClaimsFactory>();
         services.AddOptions<AuthenticationLimits>()
             .BindConfiguration(AuthenticationLimits.Section)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<EncryptedSpaceLimits>()
+            .BindConfiguration(EncryptedSpaceLimits.Section)
             .ValidateDataAnnotations()
             .ValidateOnStart();
         services.AddOptions<IdentityOptions>().Configure<IOptions<AuthenticationLimits>>((identity, limits) =>
@@ -75,6 +82,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ItemNameNormalizer>();
         services.AddScoped<ItemChangeOutbox>();
         services.AddScoped<IItemStore, EfItemStore>();
+        services.AddScoped<IBlobCatalog, EfBlobCatalog>();
         services.AddScoped<INotificationStore, EfNotificationStore>();
         services.AddScoped<IWriteTransactions, EfWriteTransactions>();
         services.AddScoped<StorageUsageCounter>();
@@ -89,10 +97,14 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IItemOpenStore, EfItemOpenStore>();
         services.AddScoped<IItemStarStore, EfItemStarStore>();
         services.AddScoped<ISpaceStore, EfSpaceStore>();
+        services.AddScoped<IChatStore, EfChatStore>();
+        services.AddSingleton<IMessageCipher, AesGcmMessageCipher>();
+        services.AddSingleton<ISpaceKeyProtector, Pbkdf2SpaceKeyProtector>();
         services.AddScoped<IUserNames, EfUserNames>();
         services.AddScoped<IUserDirectory, EfUserDirectory>();
         services.AddSingleton<LocalBlobStore>();
         services.AddSingleton<IBlobStore>(provider => provider.GetRequiredService<LocalBlobStore>());
+        services.AddSingleton<IContentHasher, ContentHasher>();
         services.AddSingleton<IMimeTypeMap, MimeTypeMap>();
         services.AddSingleton(provider =>
             new TusDiskStore(Directory.CreateDirectory(provider.GetRequiredService<StoragePaths>().UploadsDirectory).FullName));

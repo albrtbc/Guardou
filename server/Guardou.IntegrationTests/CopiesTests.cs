@@ -2,22 +2,38 @@ using System.Net;
 using System.Net.Http.Json;
 using Guardou.Application.Files;
 using Guardou.Application.Quotas;
+using Guardou.Application.Spaces;
 using Guardou.Application.Tasks;
+using Guardou.Domain.Tasks;
 
 namespace Guardou.IntegrationTests;
 
 public sealed class CopiesTests : SignedInTests
 {
     [Fact]
-    public async Task CopyAddsTheItemsBeforeTheBlobs()
+    public async Task CopyInTheSameTreeUsesTheSourceBlob()
     {
         ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
         ItemEntry folder = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
 
         ItemEntry copy = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, folder.Id));
+
+        Assert.False(copy.Processing);
+        Assert.Equal("hello", (await Client.GetItemAsync(copy.Id, "?content=true")).Content);
+        Assert.Equal(new TaskQueueSummary(TaskKind.Copy, 0, 0, 0), await CopyQueueAsync());
+        Assert.Single(BlobFiles());
+    }
+
+    [Fact]
+    public async Task CopyToASpaceAddsTheItemsBeforeTheBlobs()
+    {
+        ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
+        SpaceEntry space = await Client.CreateSpaceEntryAsync("Team");
+
+        ItemEntry copy = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, space.Root.Id));
         IReadOnlyList<string> blobsBeforeTask = BlobFiles();
         HttpResponseMessage download = await Client.GetAsync($"/api/items/{copy.Id}/download", CancellationToken);
-        HttpResponseMessage archive = await Client.GetAsync($"/api/items/{folder.Id}/download", CancellationToken);
+        HttpResponseMessage archive = await Client.GetAsync($"/api/items/{space.Root.Id}/download", CancellationToken);
         await RunCopyTasksAsync();
 
         Assert.True(copy.Processing);
@@ -31,36 +47,54 @@ public sealed class CopiesTests : SignedInTests
     }
 
     [Fact]
+    public async Task CopyToASpaceUsesTheBlobOfAnEqualFile()
+    {
+        ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
+        SpaceEntry space = await Client.CreateSpaceEntryAsync("Team");
+        await Client.UploadEntryAsync(space.Root.Id, "b.txt", "hello");
+
+        ItemEntry copy = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, space.Root.Id));
+        await RunCopyTasksAsync();
+
+        Assert.Equal("hello", (await Client.GetItemAsync(copy.Id, "?content=true")).Content);
+        Assert.Equal(2, BlobFiles().Count);
+        Assert.Equal(10, (await Client.GetFromJsonAsync<StorageUsage>("/api/items/usage", HttpClientExtensions.JsonOptions, CancellationToken))?.UsedBytes);
+    }
+
+    [Fact]
     public async Task CopyOfAProcessingCopyReadsTheFirstSource()
     {
         ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
-        ItemEntry folder = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
-        ItemEntry first = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, folder.Id));
+        SpaceEntry space = await Client.CreateSpaceEntryAsync("Team");
+        ItemEntry first = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, space.Root.Id));
+        ItemEntry folder = await Client.CreateFolderEntryAsync(space.Root.Id, "docs");
 
-        ItemEntry second = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", first.Id, ItemsApi.Root, ConflictPolicy.Rename));
+        ItemEntry second = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", first.Id, folder.Id));
         await RunCopyTasksAsync();
 
+        Assert.True(second.Processing);
+        Assert.Equal("hello", (await Client.GetItemAsync(first.Id, "?content=true")).Content);
         Assert.Equal("hello", (await Client.GetItemAsync(second.Id, "?content=true")).Content);
-        Assert.Equal(3, BlobFiles().Count);
+        Assert.Equal(2, BlobFiles().Count);
     }
 
     [Fact]
     public async Task CopyWithoutSourceGoesToTheTrash()
     {
         ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
-        ItemEntry folder = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
-        ItemEntry copy = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, folder.Id));
+        SpaceEntry space = await Client.CreateSpaceEntryAsync("Team");
+        ItemEntry copy = await ItemsApi.ReadEntryAsync(await Client.TransferAsync("copy", file.Id, space.Root.Id));
         (await Client.PostSelectionAsync("/api/items/trash", file.Id)).EnsureSuccessStatusCode();
         (await Client.PostSelectionAsync("/api/trash/delete", file.Id)).EnsureSuccessStatusCode();
 
         await RunCopyTasksAsync();
         IReadOnlyList<TrashEntry>? trash = await Client.GetFromJsonAsync<IReadOnlyList<TrashEntry>>(
-            "/api/trash",
+            $"/api/trash?spaceId={space.Id}",
             HttpClientExtensions.JsonOptions,
             CancellationToken);
 
         Assert.Equal([copy.Id], trash?.Select(entry => entry.Entry.Id));
-        Assert.Empty(await Client.ListTasksAsync("?kind=copy"));
+        Assert.Equal(new TaskQueueSummary(TaskKind.Copy, 0, 0, 0), await CopyQueueAsync());
         Assert.Empty(BlobFiles());
     }
 
@@ -68,14 +102,14 @@ public sealed class CopiesTests : SignedInTests
     public async Task PendingCopiesCountAgainstTheFreeSpace()
     {
         ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
-        ItemEntry folder = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
+        ItemEntry folder = (await Client.CreateSpaceEntryAsync("Team")).Root;
         Factory.Capacity.LeaveRoomFor(9);
 
         HttpResponseMessage first = await Client.TransferAsync("copy", file.Id, folder.Id);
-        HttpResponseMessage second = await Client.TransferAsync("copy", file.Id, ItemsApi.Root, ConflictPolicy.Rename);
+        HttpResponseMessage second = await Client.TransferAsync("copy", file.Id, folder.Id, ConflictPolicy.Rename);
         HttpResponseMessage upload = await Client.StartUploadAsync(ItemsApi.Root, "b.txt", 5);
         await RunCopyTasksAsync();
-        HttpResponseMessage afterCopy = await Client.TransferAsync("copy", file.Id, ItemsApi.Root, ConflictPolicy.Rename);
+        HttpResponseMessage afterCopy = await Client.TransferAsync("copy", file.Id, folder.Id, ConflictPolicy.Rename);
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.InsufficientStorage, second.StatusCode);
@@ -90,6 +124,11 @@ public sealed class CopiesTests : SignedInTests
         {
             (await Client.PostAsync($"/api/tasks/{task.Id}/run", null, CancellationToken)).EnsureSuccessStatusCode();
         }
+    }
+
+    private async Task<TaskQueueSummary> CopyQueueAsync()
+    {
+        return (await Client.ListQueuesAsync()).Single(queue => queue.Kind == TaskKind.Copy);
     }
 
     private protected override TestServerFactory CreateFactory()

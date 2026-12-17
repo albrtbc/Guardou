@@ -128,7 +128,7 @@ public sealed class StorageLimitsTests : SignedInTests
     public async Task CopyIntoTheFreeSpaceReserveGives507()
     {
         ItemEntry file = await Client.UploadEntryAsync(ItemsApi.Root, "a.txt", "hello");
-        ItemEntry folder = await Client.CreateFolderEntryAsync(ItemsApi.Root, "docs");
+        ItemEntry folder = (await Client.CreateSpaceEntryAsync("Team")).Root;
         IReadOnlyList<string> blobs = BlobFiles();
         Factory.Capacity.LeaveRoomFor(4);
 

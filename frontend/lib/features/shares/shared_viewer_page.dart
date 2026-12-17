@@ -23,7 +23,7 @@ class SharedViewerPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final key = (token: token, id: fileId);
     return Theme(
-      data: AppTheme.dark(),
+      data: AppTheme.dark(reduceMotion: MediaQuery.disableAnimationsOf(context)),
       child: switch (ref.watch(sharedDetailsProvider(key))) {
         AsyncValue(hasValue: true, :final value?) => _viewer(ref, value),
         AsyncValue(:final error?) => SharedLinkError(

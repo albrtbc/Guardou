@@ -1,6 +1,9 @@
 using Guardou.Application.Persistence;
+using Guardou.Application.Previews;
 using Guardou.Application.Quotas;
+using Guardou.Application.Spaces;
 using Guardou.Domain.Files;
+using Guardou.Domain.Tasks;
 
 namespace Guardou.Application.Files;
 
@@ -12,9 +15,12 @@ public sealed class ItemOrganizer
     private readonly ItemTree _tree;
     private readonly ItemEntryFactory _entries;
     private readonly CopyTasks _copies;
+    private readonly PreviewTasks _previews;
+    private readonly IBlobCatalog _catalog;
     private readonly StorageReservations _reservations;
     private readonly ItemMoveLocks _moveLocks;
     private readonly IWriteTransactions _transactions;
+    private readonly ContentKeys _keys;
     private readonly TimeProvider _time;
 
     internal ItemOrganizer(
@@ -24,9 +30,12 @@ public sealed class ItemOrganizer
         ItemTree tree,
         ItemEntryFactory entries,
         CopyTasks copies,
+        PreviewTasks previews,
+        IBlobCatalog catalog,
         StorageReservations reservations,
         ItemMoveLocks moveLocks,
         IWriteTransactions transactions,
+        ContentKeys keys,
         TimeProvider time)
     {
         _store = store;
@@ -35,9 +44,12 @@ public sealed class ItemOrganizer
         _tree = tree;
         _entries = entries;
         _copies = copies;
+        _previews = previews;
+        _catalog = catalog;
         _reservations = reservations;
         _moveLocks = moveLocks;
         _transactions = transactions;
+        _keys = keys;
         _time = time;
     }
 
@@ -163,44 +175,78 @@ public sealed class ItemOrganizer
 
         IReadOnlyList<TreeNode> nodes = await _tree.ActiveSubtreeAsync(source.Item, source.Item.Name, cancellationToken);
         FolderDepth.EnsureWithin(destination.Ancestors.Count + 1 + ItemTree.DeepestFolderLevel(nodes));
-        long size = nodes.Sum(node => node.Item.Size);
-        IReadOnlyList<Item>? copies = await _reservations.ReserveAsync(
-            destination.Item.OwnerId,
-            size,
-            () => PlaceCopyAsync(source, destination.Item, conflict, userId, cancellationToken),
-            cancellationToken);
+        IReadOnlyList<Item>? copies = await PlaceCopyAsync(source, destination.Item, nodes, conflict, userId, cancellationToken);
         if (copies is null)
         {
             return null;
         }
 
         await _copies.EnqueueAsync(copies, cancellationToken);
+        await _previews.EnqueueAsync(copies.Where(copy => !copy.IsCopying), TaskPriority.Normal, cancellationToken);
         return await _entries.CreateAsync(copies[0], userId, cancellationToken);
     }
 
     private async Task<IReadOnlyList<Item>?> PlaceCopyAsync(
         ItemPath source,
         Item destination,
+        IReadOnlyList<TreeNode> nodes,
+        ConflictPolicy conflict,
+        string createdBy,
+        CancellationToken cancellationToken)
+    {
+        if (source.Item.OwnerId == destination.OwnerId)
+        {
+            return await _transactions.RunAsync(
+                () => PlaceCopyTreeAsync(source, destination, nodes, conflict, createdBy, cancellationToken),
+                cancellationToken);
+        }
+
+        return await _reservations.ReserveAsync(
+            destination.OwnerId,
+            ContentSize(nodes),
+            () => PlaceCopyTreeAsync(source, destination, nodes, conflict, createdBy, cancellationToken),
+            cancellationToken);
+    }
+
+    private static long ContentSize(IReadOnlyList<TreeNode> nodes)
+    {
+        return nodes
+            .Where(node => node.Item.StorageKey is not null)
+            .DistinctBy(node => ContentKeyOf(node.Item))
+            .Sum(node => node.Item.Size);
+    }
+
+    private static string? ContentKeyOf(Item item)
+    {
+        return item.CopySourceKey ?? item.StorageKey;
+    }
+
+    private async Task<IReadOnlyList<Item>?> PlaceCopyTreeAsync(
+        ItemPath source,
+        Item destination,
+        IReadOnlyList<TreeNode> nodes,
         ConflictPolicy conflict,
         string createdBy,
         CancellationToken cancellationToken)
     {
         string? name = await _placement.ResolveNameAsync(destination, source.Item.Name, conflict, source, cancellationToken);
-        return name is null ? null : await CopyTreeAsync(source.Item, destination, name, createdBy, cancellationToken);
+        return name is null ? null : await CopyTreeAsync(source.Item, destination, nodes, name, createdBy, cancellationToken);
     }
 
     private async Task<IReadOnlyList<Item>> CopyTreeAsync(
         Item source,
         Item destination,
+        IReadOnlyList<TreeNode> nodes,
         string name,
         string createdBy,
         CancellationToken cancellationToken)
     {
-        CopyContext context = new(createdBy, _time.GetUtcNow());
+        CopyContext context = new(createdBy, _time.GetUtcNow(), await _keys.ForOwnerAsync(destination.OwnerId, cancellationToken), []);
         List<Item> copies = [];
         Dictionary<Guid, Item> copiesBySource = [];
-        foreach (Item item in await _store.ActiveSubtreeAsync(source.Id, cancellationToken))
+        foreach (TreeNode node in nodes)
         {
+            Item item = node.Item;
             Item copy = item.Id == source.Id || item.ParentId is not { } parentId
                 ? CopyItem(item, destination, name, context)
                 : CopyItem(item, copiesBySource[parentId], item.Name, context);
@@ -214,18 +260,40 @@ public sealed class ItemOrganizer
 
     private Item CopyItem(Item source, Item parent, string name, CopyContext context)
     {
-        Item copy = source.StorageKey is { } storageKey
-            ? Item.CreateCopy(parent, NewFile(source, parent, name), source.CopySourceKey ?? storageKey, context.CreatedBy, context.Now)
-            : Item.CreateFolder(parent, name, context.CreatedBy, context.Now);
+        Item copy = source.StorageKey is null
+            ? Item.CreateFolder(parent, name, context.CreatedBy, context.Now)
+            : CopyFile(source, parent, name, context);
         _store.Add(copy);
         return copy;
     }
 
-    private static StoredFile NewFile(Item source, Item parent, string name)
+    private Item CopyFile(Item source, Item parent, string name, CopyContext context)
     {
-        Guid id = Guid.CreateVersion7();
-        return new StoredFile(id, name, source.Size, StorageKey.For(parent.OwnerId, id, name, source.Modified), source.Modified);
+        string contentKey = ContentKeyOf(source) ?? throw new InvalidOperationException("A file has no storage key.");
+        if (source.OwnerId == parent.OwnerId && source.StorageKey is { } storageKey)
+        {
+            StoredFile reference = new(Guid.CreateVersion7(), name, source.Size, storageKey, source.Modified);
+            return source.IsCopying
+                ? Item.CreateCopy(parent, reference, contentKey, context.CreatedBy, context.Now)
+                : Item.CreateFile(parent, reference, context.CreatedBy, context.Now);
+        }
+
+        StoredFile file = new(Guid.CreateVersion7(), name, source.Size, TargetKeyOf(source, contentKey, parent, context), source.Modified);
+        return Item.CreateCopy(parent, file, contentKey, context.CreatedBy, context.Now);
     }
 
-    private sealed record CopyContext(string CreatedBy, DateTimeOffset Now);
+    private string TargetKeyOf(Item source, string contentKey, Item parent, CopyContext context)
+    {
+        if (context.Targets.TryGetValue(contentKey, out string? target))
+        {
+            return target;
+        }
+
+        StoredBlob blob = StoredBlob.Create(parent.OwnerId, Guid.CreateVersion7(), source.Name, source.Modified, context.Encryption);
+        _catalog.Add(Blob.Create(blob.Key, source.Size, null));
+        context.Targets[contentKey] = blob.Key;
+        return blob.Key;
+    }
+
+    private sealed record CopyContext(string CreatedBy, DateTimeOffset Now, ContentKey? Encryption, Dictionary<string, string> Targets);
 }

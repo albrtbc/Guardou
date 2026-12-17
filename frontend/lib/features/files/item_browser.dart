@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../api/generated/models/item_entry.dart';
 import '../../api/generated/models/item_kind.dart';
 import '../../core/layout/window_size_class.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../shortcuts/app_command.dart';
 import 'details_panel.dart';
 import 'details_panel_controller.dart';
 import 'drag_select_area.dart';
@@ -22,8 +24,10 @@ import 'files_service.dart';
 import 'folder_layouts.dart';
 import 'item_action.dart';
 import 'item_actions_menu.dart';
+import 'item_clipboard.dart';
 import 'item_drag.dart';
 import 'item_interactions.dart';
+import 'item_navigation.dart';
 import 'new_item_menu.dart';
 import 'selection.dart';
 import 'selection_controller.dart';
@@ -39,6 +43,7 @@ class ItemBrowser extends ConsumerStatefulWidget {
     required this.empty,
     required this.errorView,
     this.folder,
+    this.parentRoute,
     this.focusedItemId,
     this.menuActions = ItemAction.values,
     this.toolbarActions = defaultToolbarActions,
@@ -66,6 +71,7 @@ class ItemBrowser extends ConsumerStatefulWidget {
   final Widget empty;
   final Widget Function(Object error) errorView;
   final ItemEntry? folder;
+  final String? parentRoute;
   final String? focusedItemId;
   final List<ItemAction> menuActions;
   final List<ItemAction> toolbarActions;
@@ -77,6 +83,7 @@ class ItemBrowser extends ConsumerStatefulWidget {
 
 class _ItemBrowserState extends ConsumerState<ItemBrowser> {
   final _keys = ItemKeyRegistry();
+  final _focus = FocusNode();
   late String? _pendingFocus = widget.focusedItemId;
 
   SelectionController get _selection => ref.read(selectionControllerProvider(widget.scope).notifier);
@@ -89,7 +96,19 @@ class _ItemBrowserState extends ConsumerState<ItemBrowser> {
         _onLoaded(items);
       }
     }, fireImmediately: true);
+    FocusManager.instance.addHighlightModeListener(_onHighlightModeChanged);
   }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_onHighlightModeChanged);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _onHighlightModeChanged(FocusHighlightMode mode) => setState(() {});
+
+  bool get _focusVisible => _focus.hasFocus && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
 
   void _onLoaded(List<ItemEntry> items) {
     final ids = [for (final item in items) item.id];
@@ -126,6 +145,7 @@ class _ItemBrowserState extends ConsumerState<ItemBrowser> {
   }
 
   void _tap(ItemEntry entry, List<String> order, Selection selection) {
+    _focus.requestFocus();
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isShiftPressed) {
       _selection.extendTo(entry.id, order);
@@ -170,6 +190,8 @@ class _ItemBrowserState extends ConsumerState<ItemBrowser> {
           : child,
       source: ref.read(filesServiceProvider),
       dragging: _dragging(selected, selection),
+      focusedId: _focusVisible ? selection.lead : null,
+      cutIds: ref.watch(itemClipboardProvider)?.cutIds ?? const {},
     );
   }
 
@@ -209,30 +231,108 @@ class _ItemBrowserState extends ConsumerState<ItemBrowser> {
         : null;
   }
 
+  void _moveTo(String? target, List<String> order, {required bool extend}) {
+    if (target == null) {
+      return;
+    }
+    if (extend) {
+      _selection.extendTo(target, order);
+    } else {
+      _selection.select(target);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ItemNavigation(_keys, order).reveal(target);
+      }
+    });
+  }
+
+  VoidCallback _step(AxisDirection direction, List<String> order, Selection selection, {required bool extend}) =>
+      () => _moveTo(ItemNavigation(_keys, order).neighbor(selection.lead, direction), order, extend: extend);
+
+  VoidCallback _toEdge(List<String> order, {required bool last, required bool extend}) =>
+      () => _moveTo(ItemNavigation(_keys, order).edge(last: last), order, extend: extend);
+
+  ItemEntry? _leadEntry(List<ItemEntry> entries, Selection selection) =>
+      entries.where((entry) => entry.id == selection.lead && selection.contains(entry.id)).firstOrNull;
+
+  VoidCallback? _ifEnabled(ItemAction action, List<ItemEntry> selected, void Function() perform) =>
+      action.isEnabledFor(selected) ? perform : null;
+
+  VoidCallback? _paste() {
+    final folder = widget.folder;
+    return folder != null && folder.permissions.canAddChildren && ref.watch(itemClipboardProvider) != null
+        ? () => unawaited(FileActions(context).paste(folder.id))
+        : null;
+  }
+
+  VoidCallback? _showActionsFor(ItemEntry? lead, List<ItemEntry> selected) => switch (lead) {
+    final lead? => () {
+      if (_keys.contextOf(lead.id) case final anchor?) {
+        unawaited(_showActions(selected, anchorPosition(anchor)));
+      }
+    },
+    null => null,
+  };
+
+  Map<AppCommand, VoidCallback?> _handlers(List<ItemEntry> entries, List<ItemEntry> selected, Selection selection) {
+    final order = [for (final entry in entries) entry.id];
+    final lead = _leadEntry(entries, selection);
+    final actions = FileActions(context);
+    final layoutKey = widget.layoutKey;
+    return {
+      AppCommand.focusUp: _step(AxisDirection.up, order, selection, extend: false),
+      AppCommand.focusDown: _step(AxisDirection.down, order, selection, extend: false),
+      AppCommand.focusLeft: _step(AxisDirection.left, order, selection, extend: false),
+      AppCommand.focusRight: _step(AxisDirection.right, order, selection, extend: false),
+      AppCommand.extendUp: _step(AxisDirection.up, order, selection, extend: true),
+      AppCommand.extendDown: _step(AxisDirection.down, order, selection, extend: true),
+      AppCommand.extendLeft: _step(AxisDirection.left, order, selection, extend: true),
+      AppCommand.extendRight: _step(AxisDirection.right, order, selection, extend: true),
+      AppCommand.focusFirst: _toEdge(order, last: false, extend: false),
+      AppCommand.focusLast: _toEdge(order, last: true, extend: false),
+      AppCommand.extendFirst: _toEdge(order, last: false, extend: true),
+      AppCommand.extendLast: _toEdge(order, last: true, extend: true),
+      AppCommand.open: switch (selected.length == 1 ? selected.single : lead) {
+        final entry? => () => unawaited(actions.open(entry)),
+        null => null,
+      },
+      AppCommand.parent: switch (widget.parentRoute) {
+        final route? => () => context.go(route),
+        null => null,
+      },
+      AppCommand.selectAll: () => _selection.selectAll(order),
+      AppCommand.clearSelection: selection.isEmpty ? null : _selection.clear,
+      AppCommand.showActions: _showActionsFor(lead, selected),
+      AppCommand.rename: _ifEnabled(ItemAction.rename, selected, () => unawaited(actions.rename(selected.single))),
+      AppCommand.trash: _ifEnabled(ItemAction.trash, selected, () => unawaited(actions.trash(selected))),
+      AppCommand.copy: _ifEnabled(ItemAction.copy, selected, () => actions.copyToClipboard(selected)),
+      AppCommand.cut: _ifEnabled(ItemAction.move, selected, () => actions.cutToClipboard(selected)),
+      AppCommand.paste: _paste(),
+      AppCommand.download: _ifEnabled(ItemAction.download, selected, () => unawaited(actions.download(selected))),
+      AppCommand.toggleLayout: () => ref.read(folderLayoutsProvider.notifier).toggle(layoutKey),
+    };
+  }
+
   Widget _contents(List<ItemEntry> entries, Selection selection, {required double reservedWidth}) {
     final layout = ref.watch(folderLayoutsProvider.select((layouts) => layouts.of(widget.layoutKey)));
     final scrollKey = '${widget.layoutKey}:${layout.name}';
     final selected = entries.where((entry) => selection.contains(entry.id)).toList();
     final interactions = _interactions(entries, selected, selection);
-    void selectAll() => _selection.selectAll([for (final entry in entries) entry.id]);
 
     return _withDropTarget(
-      CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyA, control: true): selectAll,
-          const SingleActivator(LogicalKeyboardKey.keyA, meta: true): selectAll,
-          const SingleActivator(LogicalKeyboardKey.escape): _selection.clear,
-          const SingleActivator(LogicalKeyboardKey.delete): () {
-            if (ItemAction.trash.isEnabledFor(selected)) {
-              unawaited(FileActions(context).trash(selected));
-            }
-          },
-        },
+      CommandShortcuts(
+        handlers: _handlers(entries, selected, selection),
         child: Focus(
+          focusNode: _focus,
           autofocus: true,
+          onFocusChange: (_) => setState(() {}),
           child: DragSelectArea(
             registry: _keys,
-            onBackgroundTap: _selection.clear,
+            onBackgroundTap: () {
+              _focus.requestFocus();
+              _selection.clear();
+            },
             onBackgroundSecondaryTap: _newItemMenu(),
             onSelect: (ids, {required additive}) =>
                 _selection.replace(Selection(ids: additive ? {...selection.ids, ...ids} : ids)),
@@ -278,7 +378,7 @@ class _ItemBrowserState extends ConsumerState<ItemBrowser> {
     final page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _header(selected, selection),
+        FocusTraversalGroup(child: _header(selected, selection)),
         Expanded(child: body),
       ],
     );
@@ -288,10 +388,12 @@ class _ItemBrowserState extends ConsumerState<ItemBrowser> {
 
     final panel = SizedBox(
       width: ItemBrowser._panelWidth,
-      child: DetailsPanel(
-        entry: selected.length == 1 ? selected.single : (selected.isEmpty ? widget.folder : null),
-        selectedCount: selected.length,
-        onClose: ref.read(detailsPanelProvider.notifier).hide,
+      child: FocusTraversalGroup(
+        child: DetailsPanel(
+          entry: selected.length == 1 ? selected.single : (selected.isEmpty ? widget.folder : null),
+          selectedCount: selected.length,
+          onClose: ref.read(detailsPanelProvider.notifier).hide,
+        ),
       ),
     );
     if (sizeClass == WindowSizeClass.expanded) {
