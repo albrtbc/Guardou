@@ -1,6 +1,7 @@
 using Guardou.Application.Files;
 using Guardou.Application.Spaces;
 using Guardou.Domain.Files;
+using Guardou.Domain.Tasks;
 using Guardou.Infrastructure.Encryption;
 using Guardou.Infrastructure.Indexing;
 using Microsoft.Data.Sqlite;
@@ -183,9 +184,15 @@ internal sealed class EfItemStore(
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Guid>> CopyingFileIdsAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Guid>> CopyingFileIdsAsync(bool missingOnly, CancellationToken cancellationToken)
     {
-        return await Items.Where(item => item.CopySourceKey != null).Select(item => item.Id).ToListAsync(cancellationToken);
+        IQueryable<Item> copying = Items.Where(item => item.CopySourceKey != null);
+        if (missingOnly)
+        {
+            copying = copying.Where(item => !context.Set<QueuedTask>().Any(task => task.Kind == TaskKind.Copy && task.ItemId == item.Id));
+        }
+
+        return await copying.Select(item => item.Id).ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<Item>> WithStorageKeyAsync(string storageKey, CancellationToken cancellationToken)

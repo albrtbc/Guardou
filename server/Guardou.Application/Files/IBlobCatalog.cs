@@ -18,7 +18,7 @@ public interface IBlobCatalog
 
     Task<IReadOnlyList<Blob>> UnreferencedAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Guid>> UnidentifiedFileIdsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<Guid>> UnidentifiedFileIdsAsync(bool missingOnly, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<string>> KeysAsync(string ownerId, CancellationToken cancellationToken);
 

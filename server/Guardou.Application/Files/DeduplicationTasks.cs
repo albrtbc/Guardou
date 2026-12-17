@@ -23,7 +23,17 @@ public sealed class DeduplicationTasks : ITaskProducer
     public async Task EnqueueAllAsync(CancellationToken cancellationToken)
     {
         await _tasks.ResetAsync(Kind, TaskState.Failed, _time.GetUtcNow(), cancellationToken);
-        IReadOnlyList<Guid> itemIds = await _catalog.UnidentifiedFileIdsAsync(cancellationToken);
+        await EnqueueAsync(missingOnly: false, cancellationToken);
+    }
+
+    public Task EnqueueMissingAsync(CancellationToken cancellationToken)
+    {
+        return EnqueueAsync(missingOnly: true, cancellationToken);
+    }
+
+    private async Task EnqueueAsync(bool missingOnly, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Guid> itemIds = await _catalog.UnidentifiedFileIdsAsync(missingOnly, cancellationToken);
         if (itemIds.Count == 0)
         {
             return;

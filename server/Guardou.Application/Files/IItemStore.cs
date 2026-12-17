@@ -42,7 +42,7 @@ public interface IItemStore
 
     Task<IReadOnlyList<Item>> RecentAsync(string userId, ItemKind kind, int skip, int take, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Guid>> CopyingFileIdsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<Guid>> CopyingFileIdsAsync(bool missingOnly, CancellationToken cancellationToken);
 
     Task<long> PendingCopyBytesAsync(CancellationToken cancellationToken);
 

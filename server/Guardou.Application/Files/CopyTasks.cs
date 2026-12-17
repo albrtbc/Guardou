@@ -4,17 +4,22 @@ using Guardou.Domain.Tasks;
 
 namespace Guardou.Application.Files;
 
-internal sealed class CopyTasks(IItemStore items, ITaskStore tasks, TaskSignal signal, TimeProvider time) : ITaskProducer
+public sealed class CopyTasks(IItemStore items, ITaskStore tasks, TaskSignal signal, TimeProvider time) : ITaskProducer
 {
     public TaskKind Kind => TaskKind.Copy;
 
     public async Task EnqueueAllAsync(CancellationToken cancellationToken)
     {
         await tasks.ResetAsync(Kind, TaskState.Failed, time.GetUtcNow(), cancellationToken);
-        await EnqueueAsync(await items.CopyingFileIdsAsync(cancellationToken), cancellationToken);
+        await EnqueueAsync(await items.CopyingFileIdsAsync(missingOnly: false, cancellationToken), cancellationToken);
     }
 
-    public Task EnqueueAsync(IEnumerable<Item> copies, CancellationToken cancellationToken)
+    public async Task EnqueueMissingAsync(CancellationToken cancellationToken)
+    {
+        await EnqueueAsync(await items.CopyingFileIdsAsync(missingOnly: true, cancellationToken), cancellationToken);
+    }
+
+    internal Task EnqueueAsync(IEnumerable<Item> copies, CancellationToken cancellationToken)
     {
         return EnqueueAsync(copies.Where(copy => copy.IsCopying).Select(copy => copy.Id).ToList(), cancellationToken);
     }

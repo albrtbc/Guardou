@@ -1,5 +1,6 @@
 using Guardou.Application.Files;
 using Guardou.Domain.Files;
+using Guardou.Domain.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -72,11 +73,23 @@ internal sealed partial class EfBlobCatalog(AppDbContext context, IServiceScopeF
                 .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Guid>> UnidentifiedFileIdsAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Guid>> UnidentifiedFileIdsAsync(bool missingOnly, CancellationToken cancellationToken)
     {
-        return await Items
+        IQueryable<Item> unidentified = Items
             .Where(item => item.CopySourceKey == null)
-            .Join(Blobs.Where(blob => blob.Hash == null), item => item.StorageKey, blob => blob.Key, (item, _) => item.Id)
+            .Join(Blobs.Where(blob => blob.Hash == null), item => item.StorageKey, blob => blob.Key, (item, _) => item);
+        if (!missingOnly)
+        {
+            return await unidentified.Select(item => item.Id).ToListAsync(cancellationToken);
+        }
+
+        IQueryable<string?> covered = context.Set<QueuedTask>()
+            .Where(task => task.Kind == TaskKind.Deduplication)
+            .Join(Items, task => task.ItemId, item => item.Id, (_, item) => item.StorageKey);
+        return await unidentified
+            .Where(item => !covered.Contains(item.StorageKey))
+            .GroupBy(item => item.StorageKey)
+            .Select(group => group.Min(item => item.Id))
             .ToListAsync(cancellationToken);
     }
 

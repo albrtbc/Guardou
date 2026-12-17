@@ -10,7 +10,9 @@ namespace Guardou.Infrastructure.Persistence;
 
 internal sealed class EfTaskStore(AppDbContext context) : ITaskStore
 {
-    private const int ConstraintError = 19;
+    private const int BatchSize = 500;
+    private const int ForeignKeyConstraintFailed = 787;
+    private const int UniqueConstraintFailed = 2067;
 
     private DbSet<QueuedTask> Tasks => context.Set<QueuedTask>();
 
@@ -34,6 +36,19 @@ internal sealed class EfTaskStore(AppDbContext context) : ITaskStore
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
+        foreach (Guid[] batch in itemIds.Distinct().Chunk(BatchSize))
+        {
+            await EnqueueBatchAsync(kind, batch, priority, now, cancellationToken);
+        }
+    }
+
+    private async Task EnqueueBatchAsync(
+        TaskKind kind,
+        Guid[] itemIds,
+        TaskPriority priority,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
         IQueryable<QueuedTask> existing = Tasks.Where(task => task.Kind == kind && itemIds.Contains(task.ItemId));
         await existing
             .Where(task => task.Priority < priority)
@@ -47,12 +62,36 @@ internal sealed class EfTaskStore(AppDbContext context) : ITaskStore
             .Where(itemId => !queued.Contains(itemId))
             .Select(itemId => QueuedTask.Create(kind, itemId, priority, now))
             .ToList();
+
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        bool inserted = await TryInsertAsync(added, cancellationToken);
+        if (!inserted && added.Count > 1)
+        {
+            foreach (QueuedTask task in added)
+            {
+                await TryInsertAsync([task], cancellationToken);
+            }
+        }
+    }
+
+    private async Task<bool> TryInsertAsync(List<QueuedTask> added, CancellationToken cancellationToken)
+    {
         Tasks.AddRange(added);
         try
         {
             await context.SaveChangesAsync(cancellationToken);
+            return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqliteException { SqliteErrorCode: ConstraintError })
+        catch (DbUpdateException exception) when (exception.InnerException is SqliteException
+            { SqliteExtendedErrorCode: ForeignKeyConstraintFailed or UniqueConstraintFailed })
+        {
+            return false;
+        }
+        finally
         {
             added.ForEach(task => context.Entry(task).State = EntityState.Detached);
         }

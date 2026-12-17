@@ -134,7 +134,7 @@ internal sealed class FakeItemStore : IItemStore
         throw new NotSupportedException();
     }
 
-    public Task<IReadOnlyList<Guid>> CopyingFileIdsAsync(CancellationToken cancellationToken)
+    public Task<IReadOnlyList<Guid>> CopyingFileIdsAsync(bool missingOnly, CancellationToken cancellationToken)
     {
         throw new NotSupportedException();
     }
